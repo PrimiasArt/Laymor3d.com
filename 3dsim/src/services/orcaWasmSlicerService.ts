@@ -99,13 +99,18 @@ type WorkerMsgListener = (data: Record<string, any>) => void;
 const workerListeners = new Set<WorkerMsgListener>();
 
 const sliceBundleCache = new Map<string, IOrcaWasmSliceBundle>();
-const MAX_CACHE_ENTRIES = 8;
+const MAX_CACHE_ENTRIES = 2;
 
 let latestExportSupportGeom: THREE.BufferGeometry | null = null;
+let latestSupportData: INativeSupportData | null = null;
 let latestRealGcode: string | null = null;
 
 export function getLatestOrcaExportSupportGeometry(): THREE.BufferGeometry | null {
   return latestExportSupportGeom;
+}
+
+export function getLatestOrcaSupportData(): INativeSupportData | null {
+  return latestSupportData;
 }
 
 export function getLatestOrcaGcode(): string | null {
@@ -121,17 +126,24 @@ export function getOrcaPaintStatus() {
   };
 }
 
-export function clearOrcaWasmCaches(): void {
+export function clearOrcaWasmCaches(resetWorkerHeap: boolean = false): void {
   for (const bundle of sliceBundleCache.values()) {
     if (bundle.supportExportGeometry && bundle.supportExportGeometry !== latestExportSupportGeom) {
       bundle.supportExportGeometry.dispose();
     }
   }
   sliceBundleCache.clear();
+  if (latestExportSupportGeom) {
+    latestExportSupportGeom.dispose();
+    latestExportSupportGeom = null;
+  }
+  latestSupportData = null;
   lastContourStageSignature = null;
   cachedPreparedMesh = null;
-  latestExportSupportGeom = null;
   latestRealGcode = null;
+  if (resetWorkerHeap) {
+    destroySharedWorker();
+  }
 }
 
 function destroySharedWorker(): void {
@@ -155,7 +167,14 @@ function destroySharedWorker(): void {
 function getOrCreateWorker(): Worker {
   if (sharedWorker) return sharedWorker;
 
-  const w = makeSlicerWorker();
+  let w: Worker;
+  try {
+    w = new Worker(new URL('../workers/orca.slicer.worker.ts', import.meta.url), {
+      type: 'module',
+    });
+  } catch {
+    w = makeSlicerWorker();
+  }
   w.addEventListener('message', (ev: MessageEvent) => {
     const data = ev.data;
     if (!data || typeof data !== 'object') return;
@@ -231,7 +250,7 @@ async function interruptInFlightWorkerIfNeeded(): Promise<void> {
     }
     const outcome = await Promise.race([
       inFlightWorkerPromise.then(() => 'settled').catch(() => 'settled'),
-      new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), 450)),
+      new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), 850)),
     ]);
     if (outcome === 'timeout') {
       destroySharedWorker();
@@ -537,7 +556,7 @@ function buildZUpStlForOrca(
   }
 
   const originalTris = Math.floor(rawArr.length / 9);
-  const openRatio = originalTris <= 260000 ? computeOpenEdgeRatio(rawArr) : 0;
+  const openRatio = originalTris <= 160000 ? computeOpenEdgeRatio(rawArr) : 0;
   let activeArr: Float32Array = rawArr;
   let repaired = false;
   let repairMethod: PreparedMeshCacheEntry['repairMethod'] = 'none';
@@ -564,9 +583,9 @@ function buildZUpStlForOrca(
     }
   }
 
-  if (Math.floor(activeArr.length / 9) > 220000) {
+  if (Math.floor(activeArr.length / 9) > 150000) {
     activeArr = shiftToBedZero(activeArr);
-    activeArr = simplifyMeshQemOverhangAware(activeArr, 220000);
+    activeArr = simplifyMeshQemOverhangAware(activeArr, 150000);
   }
 
   const yShift = needsYOffset ? minY : 0;
@@ -857,7 +876,7 @@ export async function setSupportPaintOverhangFilter(overhangDeg: number): Promis
 function mapProfileToOrcaKernelParams(
   profile: ISimulationProfile,
   modelHeightMm: number,
-  options?: { reuseStages?: number }
+  options?: { reuseStages?: number; keepStages?: boolean }
 ): {
   kernelParams: Record<string, unknown>;
   effectiveLayerHeight: number;
@@ -1074,7 +1093,7 @@ function mapProfileToOrcaKernelParams(
     tree_support_top_rate: topRatePct,
     tree_support_wall_count: treeWallCount,
     resolution: modelHeightMm > 110 ? 0.05 : 0.035,
-    keep_stages: true,
+    keep_stages: options?.keepStages ?? true,
     reuse_stages: options?.reuseStages ?? 0,
     gcode_role_tags: true,
     gcode_stats_block: true,
@@ -1300,7 +1319,9 @@ export async function sliceGeometryWithOrcaWasm(
 
     const contourSig = buildContourStageSignature(prep.geomHash, profile);
     const activePaintRev = paintRevision;
+    const keepStages = prep.slicedTris <= 80000;
     const canReuseStages =
+      keepStages &&
       !forceRepair &&
       lastContourStageSignature === contourSig &&
       lastSlicedPaintRevision === activePaintRev &&
@@ -1309,6 +1330,7 @@ export async function sliceGeometryWithOrcaWasm(
     const runSliceWithReuse = async (reuseStages: number) => {
       const mapped = mapProfileToOrcaKernelParams(profile, prep.modelHeightMm, {
         reuseStages,
+        keepStages,
       });
 
       options?.onProgress?.(
@@ -1450,7 +1472,11 @@ export async function sliceGeometryWithOrcaWasm(
   }
 
   const gcodeText = typeof run.res.gcode === 'string' ? run.res.gcode : '';
+  if (latestExportSupportGeom && latestExportSupportGeom !== supportExportGeometry) {
+    latestExportSupportGeom.dispose();
+  }
   latestExportSupportGeom = supportExportGeometry;
+  latestSupportData = extracted.supportData;
   latestRealGcode = gcodeText || null;
 
   const rawTimeEstimateSec = Number(

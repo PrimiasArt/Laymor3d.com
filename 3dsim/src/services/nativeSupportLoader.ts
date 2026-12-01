@@ -943,7 +943,13 @@ export function extractAllBambuPlatesGcodeFromBuffer(
     }
 
     if (lower.endsWith('.3mf')) {
-      const unzipped = unzipSync(new Uint8Array(buffer));
+      // Chỉ giải nén .gcode và slice_info.config — bỏ qua toàn bộ .model XML để tránh nhân đôi RAM
+      const unzipped = unzipSync(new Uint8Array(buffer), {
+        filter: (file) => {
+          const n = file.name.replace(/\\/g, '/').toLowerCase();
+          return n.endsWith('.gcode') || n === 'metadata/slice_info.config';
+        },
+      });
       const decoder = new TextDecoder();
 
       // Đọc Metadata/slice_info.config nếu có để lấy thời gian & khối lượng từng bàn in
@@ -1019,13 +1025,40 @@ export function extractBambuGcodeFromBuffer(buffer: ArrayBuffer, fileName: strin
  * từ G-Code của Bambu Studio / OrcaSlicer / PrusaSlicer ngay trên trình duyệt (Client-Side).
  * Khớp nối chính xác hệ tọa độ bàn in (128, 128) hoặc Bounding Box của mô hình trên từng Plate.
  */
+function extractGcodeNum(line: string, axisChar: string): number {
+  const len = line.length;
+  for (let i = 2; i < len - 1; i++) {
+    if (line[i] === axisChar && (i === 0 || line[i - 1] === ' ' || line[i - 1] === '\t')) {
+      const nextCode = line.charCodeAt(i + 1);
+      if ((nextCode >= 48 && nextCode <= 57) || nextCode === 45 || nextCode === 46) {
+        return parseFloat(line.slice(i + 1));
+      }
+    }
+  }
+  return NaN;
+}
+
+function forEachGcodeLine(text: string, cb: (line: string) => void): void {
+  const n = text.length;
+  let start = 0;
+  while (start < n) {
+    let end = text.indexOf('\n', start);
+    if (end === -1) end = n;
+    let sliceEnd = end;
+    if (sliceEnd > start && text.charCodeAt(sliceEnd - 1) === 13) sliceEnd--;
+    if (sliceEnd > start) {
+      const trimmed = text.slice(start, sliceEnd).trim();
+      if (trimmed.length > 0) cb(trimmed);
+    }
+    start = end + 1;
+  }
+}
+
 export function parseBambuGcodeNative(
   gcodeText: string,
   modelName = 'Bambu Studio Native Model',
   options?: IParseBambuGcodeOptions
 ): IParsedBambuGcodeBundle {
-  const lines = gcodeText.split(/\r?\n/);
-
   // Pass 1: Tìm tâm Bounding Box thực tế của phôi in (Outer/Inner walls) và đọc thông số Telemetry
   let minModelX = Infinity,
     maxModelX = -Infinity,
@@ -1045,27 +1078,24 @@ export function parseBambuGcodeNative(
   let estimatedTimeSec = 0;
   let filamentWeightGrams = 0;
 
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
-
-    if (line.startsWith(';')) {
+  forEachGcodeLine(gcodeText, (line) => {
+    if (line.charCodeAt(0) === 59) {
       if (line.startsWith('; WIPE_START')) {
         p1Wipe = true;
-        continue;
+        return;
       }
       if (line.startsWith('; WIPE_END')) {
         p1Wipe = false;
-        continue;
+        return;
       }
       if (line.startsWith('; Z_HEIGHT:') || line.startsWith(';Z:')) {
         const zv = parseFloat(line.slice(line.indexOf(':') + 1));
         if (!isNaN(zv) && zv > 0) p1LayerZ = zv;
-        continue;
+        return;
       }
       if (line.startsWith('; FEATURE:') || line.startsWith(';TYPE:')) {
         p1Feature = line.slice(line.indexOf(':') + 1).trim();
-        continue;
+        return;
       }
       if (line.includes('total layer number:')) {
         const m = /total layer number:\s*(\d+)/i.exec(line);
@@ -1086,7 +1116,7 @@ export function parseBambuGcodeNative(
           if (!isNaN(w) && w > 0) filamentWeightGrams = Number(w.toFixed(1));
         }
       }
-      continue;
+      return;
     }
 
     if (
@@ -1095,12 +1125,12 @@ export function parseBambuGcodeNative(
       line.startsWith('G2 ') ||
       line.startsWith('G3 ')
     ) {
-      const mX = /X([-\d.]+)/.exec(line);
-      const mY = /Y([-\d.]+)/.exec(line);
-      const mE = /E([-\d.]+)/.exec(line);
-      const nx = mX ? parseFloat(mX[1]) : p1X;
-      const ny = mY ? parseFloat(mY[1]) : p1Y;
-      const ev = mE ? parseFloat(mE[1]) : 0;
+      const vx = extractGcodeNum(line, 'X');
+      const vy = extractGcodeNum(line, 'Y');
+      const ve = extractGcodeNum(line, 'E');
+      const nx = Number.isNaN(vx) ? p1X : vx;
+      const ny = Number.isNaN(vy) ? p1Y : vy;
+      const ev = Number.isNaN(ve) ? 0 : ve;
 
       if (!p1Wipe && ev > 0 && p1LayerZ > 0.25 && nx > 4 && nx < 252 && ny > 8 && ny < 252) {
         if (nx < minAllX) minAllX = nx;
@@ -1129,7 +1159,7 @@ export function parseBambuGcodeNative(
       p1X = nx;
       p1Y = ny;
     }
-  }
+  });
 
   const gcodeModelCx =
     minModelX < maxModelX
@@ -1296,18 +1326,15 @@ export function parseBambuGcodeNative(
     }
   };
 
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
-
+  forEachGcodeLine(gcodeText, (line) => {
     if (line.startsWith('; WIPE_START')) {
       inWipe = true;
       flushSupportLoop();
-      continue;
+      return;
     }
     if (line.startsWith('; WIPE_END')) {
       inWipe = false;
-      continue;
+      return;
     }
 
     if (line.startsWith('; CHANGE_LAYER') || line.startsWith(';LAYER_CHANGE')) {
@@ -1324,7 +1351,7 @@ export function parseBambuGcodeNative(
         bridges.length / 3,
       ];
       isNewOuterLoop = true;
-      continue;
+      return;
     }
 
     if (line.startsWith('; Z_HEIGHT:') || line.startsWith(';Z:')) {
@@ -1333,7 +1360,7 @@ export function parseBambuGcodeNative(
         layerZ = zVal;
         curZ = zVal;
       }
-      continue;
+      return;
     }
 
     if (line.startsWith('; FEATURE:') || line.startsWith(';TYPE:')) {
@@ -1358,7 +1385,7 @@ export function parseBambuGcodeNative(
       } else {
         inSupport = false;
       }
-      continue;
+      return;
     }
 
     const isG0 = line.startsWith('G0 ');
@@ -1367,15 +1394,15 @@ export function parseBambuGcodeNative(
     const isG3 = line.startsWith('G3 ');
 
     if (isG0 || isG1 || isG2 || isG3) {
-      const matchX = /X([-\d.]+)/.exec(line);
-      const matchY = /Y([-\d.]+)/.exec(line);
-      const matchZ = /Z([-\d.]+)/.exec(line);
-      const matchE = /E([-\d.]+)/.exec(line);
+      const rawX = extractGcodeNum(line, 'X');
+      const rawY = extractGcodeNum(line, 'Y');
+      const rawZ = extractGcodeNum(line, 'Z');
+      const rawE = extractGcodeNum(line, 'E');
 
-      const nextX = matchX ? parseFloat(matchX[1]) : curX;
-      const nextY = matchY ? parseFloat(matchY[1]) : curY;
-      const nextZ = matchZ ? parseFloat(matchZ[1]) : curZ;
-      const eVal = matchE ? parseFloat(matchE[1]) : 0;
+      const nextX = Number.isNaN(rawX) ? curX : rawX;
+      const nextY = Number.isNaN(rawY) ? curY : rawY;
+      const nextZ = Number.isNaN(rawZ) ? curZ : rawZ;
+      const eVal = Number.isNaN(rawE) ? 0 : rawE;
       const moveXY = Math.hypot(nextX - curX, nextY - curY);
 
       if (!inWipe && eVal > 0 && moveXY > 0.005) {
@@ -1386,10 +1413,10 @@ export function parseBambuGcodeNative(
             addSupportLoopPoint(curX, curY, effZ, true);
           }
           if (isG2 || isG3) {
-            const matchI = /I([-\d.]+)/.exec(line);
-            const matchJ = /J([-\d.]+)/.exec(line);
-            const I = matchI ? parseFloat(matchI[1]) : 0;
-            const J = matchJ ? parseFloat(matchJ[1]) : 0;
+            const rawI = extractGcodeNum(line, 'I');
+            const rawJ = extractGcodeNum(line, 'J');
+            const I = Number.isNaN(rawI) ? 0 : rawI;
+            const J = Number.isNaN(rawJ) ? 0 : rawJ;
             const cx = curX + I;
             const cy = curY + J;
             const r = Math.hypot(I, J);
@@ -1425,10 +1452,10 @@ export function parseBambuGcodeNative(
 
         // Ghi nhận đồng thời vào Full Toolpaths
         if (isG2 || isG3) {
-          const matchI = /I([-\d.]+)/.exec(line);
-          const matchJ = /J([-\d.]+)/.exec(line);
-          const I = matchI ? parseFloat(matchI[1]) : 0;
-          const J = matchJ ? parseFloat(matchJ[1]) : 0;
+          const rawI = extractGcodeNum(line, 'I');
+          const rawJ = extractGcodeNum(line, 'J');
+          const I = Number.isNaN(rawI) ? 0 : rawI;
+          const J = Number.isNaN(rawJ) ? 0 : rawJ;
           const cx = curX + I;
           const cy = curY + J;
           const r = Math.hypot(I, J);
@@ -1468,7 +1495,7 @@ export function parseBambuGcodeNative(
       curY = nextY;
       curZ = nextZ;
     }
-  }
+  });
 
   flushSupportLoop();
 

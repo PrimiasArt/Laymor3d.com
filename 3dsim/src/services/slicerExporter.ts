@@ -6,7 +6,9 @@ import { applyTransformToGeometry, IBambuPartGeometryRecord } from './sampleMode
 import { buildNativeSupportMesh } from './nativeSupportLoader';
 import {
   getLatestOrcaExportSupportGeometry,
+  getLatestOrcaSupportData,
   getLatestOrcaGcode,
+  convertSupportGroupToExportGeometry,
   sliceGeometryWithOrcaWasm,
 } from './orcaWasmSlicerService';
 
@@ -81,6 +83,28 @@ export function buildExportSupportGeometry(
       clonedOrca.translate(0, -minY, 0);
     }
     return clonedOrca;
+  }
+
+  // Lazy-build export support geometry on demand from latestSupportData (avoids duplicating mesh on every slice)
+  const latestSup = getLatestOrcaSupportData();
+  if (latestSup && latestSup.segments && latestSup.segments.length > 0) {
+    const tempGroup = buildNativeSupportMesh(latestSup);
+    const built = convertSupportGroupToExportGeometry(tempGroup);
+    tempGroup.traverse((c) => {
+      if (c instanceof THREE.Mesh) {
+        c.geometry?.dispose();
+        if (Array.isArray(c.material)) c.material.forEach((m) => m.dispose());
+        else c.material?.dispose();
+      }
+    });
+    if (built && (built.getAttribute('position')?.count ?? 0) >= 3) {
+      built.computeBoundingBox();
+      const minY = built.boundingBox?.min.y ?? 0;
+      if (minY < -0.05) {
+        built.translate(0, -minY, 0);
+      }
+      return built;
+    }
   }
 
   return null;
@@ -293,30 +317,60 @@ export function download3MFProject(
   // 1. Chuẩn hóa hình học phôi 3D sạch 100%
   const exportGeom = prepareNormalizedExportGeometry(geometry, transform);
 
-  const serializePositionsTo3MF = (posArray: Float32Array | THREE.BufferAttribute) => {
+  // Stream XML vào các chunk Uint8Array thay vì giữ hàng triệu chuỗi UTF-16 cùng lúc trong RAM (chống OOM trên mô hình >300k tris)
+  const encoder = new TextEncoder();
+  const xmlByteChunks: Uint8Array[] = [];
+  const pushXmlStr = (s: string) => {
+    xmlByteChunks.push(encoder.encode(s));
+  };
+
+  const appendObjectMeshXml = (
+    objId: number,
+    objName: string,
+    posArray: Float32Array | THREE.BufferAttribute
+  ): number => {
     const isAttr = 'count' in posArray;
     const vertexCount = isAttr ? posArray.count : Math.floor(posArray.length / 3);
-    const vLines: string[] = new Array(vertexCount);
+    const tCount = Math.floor(vertexCount / 3);
+
+    pushXmlStr(`    <object id="${objId}" name="${objName}" type="model">\n      <mesh>\n        <vertices>\n`);
+    const CHUNK = 4096;
+    let buf: string[] = [];
     for (let i = 0; i < vertexCount; i++) {
       const x = isAttr ? posArray.getX(i) : posArray[i * 3];
       const y = isAttr ? posArray.getY(i) : posArray[i * 3 + 1];
       const z = isAttr ? posArray.getZ(i) : posArray[i * 3 + 2];
-      // Ánh xạ ngược khớp 1:1 với parse3MFPlatesFromBuffer: x3MF = xThree + 128, y3MF = zThree + 128, z3MF = yThree
       const vx = x + 128;
       const vy = z + 128;
       const vz = Math.max(0, y);
-      vLines[i] = `          <vertex x="${vx.toFixed(4)}" y="${vy.toFixed(4)}" z="${vz.toFixed(4)}" />`;
+      buf.push(`          <vertex x="${vx.toFixed(4)}" y="${vy.toFixed(4)}" z="${vz.toFixed(4)}" />`);
+      if (buf.length >= CHUNK) {
+        pushXmlStr(buf.join('\n') + '\n');
+        buf = [];
+      }
     }
-    const tCount = Math.floor(vertexCount / 3);
-    const tLines: string[] = new Array(tCount);
+    if (buf.length > 0) {
+      pushXmlStr(buf.join('\n') + '\n');
+      buf = [];
+    }
+
+    pushXmlStr(`        </vertices>\n        <triangles>\n`);
     for (let t = 0; t < tCount; t++) {
       const v1 = t * 3;
       const v2 = t * 3 + 1;
       const v3 = t * 3 + 2;
-      // Đảo v2 <-> v3 khi hoán vị trục Y<->Z để giữ thể tích dương (Right-Handed Normal) trong Bambu Studio
-      tLines[t] = `          <triangle v1="${v1}" v2="${v3}" v3="${v2}" />`;
+      buf.push(`          <triangle v1="${v1}" v2="${v3}" v3="${v2}" />`);
+      if (buf.length >= CHUNK) {
+        pushXmlStr(buf.join('\n') + '\n');
+        buf = [];
+      }
     }
-    return { vLines, tLines, tCount };
+    if (buf.length > 0) {
+      pushXmlStr(buf.join('\n') + '\n');
+      buf = [];
+    }
+    pushXmlStr(`        </triangles>\n      </mesh>\n    </object>\n`);
+    return tCount;
   };
 
   // Kiểm tra nếu mô hình có danh sách các chi tiết rời (bambuParts) và người dùng chưa xoay/scale biến dạng chung
@@ -334,7 +388,6 @@ export function download3MFProject(
       ? (geometry.userData.bambuParts as IBambuPartGeometryRecord[])
       : null;
 
-  const objectXmlBlocks: string[] = [];
   const buildItemXmlBlocks: string[] = [];
   const settingsObjectBlocks: string[] = [];
   const settingsInstanceBlocks: string[] = [];
@@ -370,6 +423,13 @@ export function download3MFProject(
   // Nếu người dùng đã đính kèm 3D Tree Support thành Object riêng thì tắt auto-support để tránh sinh chồng 2 lần
   const autoSupportInBambu = !includeSupportMesh && profile.supportMode !== 'none';
 
+  pushXmlStr(`<?xml version="1.0" encoding="UTF-8"?>
+<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">
+  <metadata name="Application">BambuStudio-01.10.00.00</metadata>
+  <metadata name="BambuStudio:3mfVersion">1</metadata>
+  <metadata name="Title">${modelName}</metadata>
+  <resources>\n`);
+
   let nextObjId = 1;
 
   if (bambuParts && bambuParts.length > 1) {
@@ -378,19 +438,9 @@ export function download3MFProject(
       const objId = idx + 1;
       nextObjId = objId + 1;
       const partSafeName = (part.name || `${safeName}_Part_${objId}`).replace(/[<>&"]/g, '_');
-      const meshData = serializePositionsTo3MF(part.positions);
-      objectXmlBlocks.push(`    <object id="${objId}" name="${partSafeName}" type="model">
-      <mesh>
-        <vertices>
-${meshData.vLines.join('\n')}
-        </vertices>
-        <triangles>
-${meshData.tLines.join('\n')}
-        </triangles>
-      </mesh>
-    </object>`);
+      const tCount = appendObjectMeshXml(objId, partSafeName, part.positions);
       buildItemXmlBlocks.push(`    <item objectid="${objId}" printable="1" />`);
-      settingsObjectBlocks.push(buildObjectSettingsBlock(objId, partSafeName, meshData.tCount, autoSupportInBambu));
+      settingsObjectBlocks.push(buildObjectSettingsBlock(objId, partSafeName, tCount, autoSupportInBambu));
       settingsInstanceBlocks.push(`    <model_instance>
       <metadata key="object_id" value="${objId}"/>
       <metadata key="instance_id" value="0"/>
@@ -399,19 +449,9 @@ ${meshData.tLines.join('\n')}
     });
   } else {
     const posAttr = exportGeom.getAttribute('position') as THREE.BufferAttribute;
-    const mainMeshData = serializePositionsTo3MF(posAttr);
-    objectXmlBlocks.push(`    <object id="1" name="${safeName}" type="model">
-      <mesh>
-        <vertices>
-${mainMeshData.vLines.join('\n')}
-        </vertices>
-        <triangles>
-${mainMeshData.tLines.join('\n')}
-        </triangles>
-      </mesh>
-    </object>`);
+    const tCount = appendObjectMeshXml(1, safeName, posAttr);
     buildItemXmlBlocks.push(`    <item objectid="1" printable="1" />`);
-    settingsObjectBlocks.push(buildObjectSettingsBlock(1, safeName, mainMeshData.tCount, autoSupportInBambu));
+    settingsObjectBlocks.push(buildObjectSettingsBlock(1, safeName, tCount, autoSupportInBambu));
     settingsInstanceBlocks.push(`    <model_instance>
       <metadata key="object_id" value="1"/>
       <metadata key="instance_id" value="0"/>
@@ -427,39 +467,35 @@ ${mainMeshData.tLines.join('\n')}
     if (supPosAttr && supPosAttr.count >= 3) {
       const supObjId = nextObjId;
       const supName = `${safeName}_Tree_Support`;
-      const supMeshData = serializePositionsTo3MF(supPosAttr);
-      objectXmlBlocks.push(`    <object id="${supObjId}" name="${supName}" type="model">
-      <mesh>
-        <vertices>
-${supMeshData.vLines.join('\n')}
-        </vertices>
-        <triangles>
-${supMeshData.tLines.join('\n')}
-        </triangles>
-      </mesh>
-    </object>`);
+      const tCount = appendObjectMeshXml(supObjId, supName, supPosAttr);
       buildItemXmlBlocks.push(`    <item objectid="${supObjId}" printable="1" />`);
-      settingsObjectBlocks.push(buildObjectSettingsBlock(supObjId, supName, supMeshData.tCount, false));
+      settingsObjectBlocks.push(buildObjectSettingsBlock(supObjId, supName, tCount, false));
       settingsInstanceBlocks.push(`    <model_instance>
       <metadata key="object_id" value="${supObjId}"/>
       <metadata key="instance_id" value="0"/>
       <metadata key="identify_id" value="${supObjId}"/>
     </model_instance>`);
     }
+    supportGeom?.dispose();
   }
 
-  const modelXml = `<?xml version="1.0" encoding="UTF-8"?>
-<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">
-  <metadata name="Application">BambuStudio-01.10.00.00</metadata>
-  <metadata name="BambuStudio:3mfVersion">1</metadata>
-  <metadata name="Title">${modelName}</metadata>
-  <resources>
-${objectXmlBlocks.join('\n')}
-  </resources>
+  pushXmlStr(`  </resources>
   <build>
 ${buildItemXmlBlocks.join('\n')}
   </build>
-</model>`;
+</model>`);
+
+  exportGeom.dispose();
+
+  let totalModelBytes = 0;
+  for (let i = 0; i < xmlByteChunks.length; i++) totalModelBytes += xmlByteChunks[i].byteLength;
+  const modelBytes = new Uint8Array(totalModelBytes);
+  let byteOffset = 0;
+  for (let i = 0; i < xmlByteChunks.length; i++) {
+    modelBytes.set(xmlByteChunks[i], byteOffset);
+    byteOffset += xmlByteChunks[i].byteLength;
+  }
+  xmlByteChunks.length = 0;
 
   const modelSettingsXml = `<?xml version="1.0" encoding="UTF-8"?>
 <config>
@@ -504,7 +540,7 @@ ${settingsInstanceBlocks.join('\n')}
   const zipFiles: Record<string, Uint8Array> = {
     '_rels/.rels': strToU8(relsXml),
     '[Content_Types].xml': strToU8(contentTypesXml),
-    '3D/3dmodel.model': strToU8(modelXml),
+    '3D/3dmodel.model': modelBytes,
     'Metadata/project_settings.config': strToU8(bambuJson),
     'Metadata/model_settings.config': strToU8(modelSettingsXml),
     'Metadata/slice_info.config': strToU8(sliceInfoXml),

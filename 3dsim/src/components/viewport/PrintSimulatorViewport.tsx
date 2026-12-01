@@ -1299,7 +1299,6 @@ export function PrintSimulatorViewport({
             label: stageText,
           });
         },
-        buildSupportExportMesh: buildNativeSupportMesh,
       })
         .then((bundle) => {
           if (cancelled || orcaJobTokenRef.current !== token) return;

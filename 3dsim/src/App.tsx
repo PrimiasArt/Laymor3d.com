@@ -565,7 +565,13 @@ export default function App() {
         if (payload.stlBuffer instanceof ArrayBuffer) {
           try {
             clearAllSupportCaches();
-    clearOrcaWasmCaches();
+        clearOrcaWasmCaches(true);
+        // Giải phóng bộ nhớ hình học của các bàn in cũ trước khi nạp file mới
+        for (const oldPlate of loadedPlates) {
+          if (oldPlate.geometry && oldPlate.geometry !== baseGeometry) {
+            oldPlate.geometry.dispose();
+          }
+        }
             const customGeom = parseCADFile(payload.stlBuffer, payload.modelName || 'Studio_Model.stl');
             customGeom.computeBoundingBox();
             const bbox = customGeom.boundingBox || new THREE.Box3();
@@ -988,7 +994,13 @@ export default function App() {
       if (!buffer) return;
       try {
         clearAllSupportCaches();
-    clearOrcaWasmCaches();
+        clearOrcaWasmCaches(true);
+        // Giải phóng bộ nhớ hình học của các bàn in cũ trước khi nạp file mới
+        for (const oldPlate of loadedPlates) {
+          if (oldPlate.geometry && oldPlate.geometry !== baseGeometry) {
+            oldPlate.geometry.dispose();
+          }
+        }
         setViewMode('cad');
         setShowSupport(true);
         setProfile((prev) => ({
