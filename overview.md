@@ -2,9 +2,9 @@
 > **Dành cho AI Agent & Kỹ sư phần mềm**  
 > *Ngôn ngữ thiết kế: Apple VisionOS Spatial Glassmorphism (Trắng Kem + Xanh Cyan Kem)*  
 > *Mô hình kiến trúc: Clean Architecture 3 Lớp (UI - Feature Hook - Backend) theo Function Modules*  
-> *Hệ cơ sở dữ liệu: Supabase Cloud PostgreSQL + Neon Serverless + Google Drive/Sheets Sync*  
-> *Đồng bộ tri thức: Supabase Defect Knowledge DB + GitHub Sync cho Obsidian Knowledge Vault*  
-> *Phiên bản: 2.5.0 • Cập nhật: 2026-11-10*
+> *Hệ cơ sở dữ liệu: Neon Serverless PostgreSQL (Primary) + Supabase Cloud Fallback + Google Drive/Sheets Sync*  
+> *Đồng bộ tri thức: Neon/Supabase Defect Knowledge DB + GitHub Sync cho Obsidian Knowledge Vault*  
+> *Phiên bản: 2.7.0 • Cập nhật: 2026-11-30*
 
 ---
 
@@ -77,8 +77,8 @@ Do môi trường máy chủ Serverless của Vercel là **Read-Only / Ephemeral
 1. **Cơ sở dữ liệu Quan hệ: Neon Serverless PostgreSQL**:
    * Sử dụng SDK `@neondatabase/serverless` kết nối qua HTTP/WebSocket siêu tốc.
    * Tính năng tự động Scale-to-zero khi không dùng giúp tiết kiệm 100% chi phí.
-   * Lưu trữ các bảng: `models_3d`, `orders`, `trends_analytics`, `wallet_transactions`, `crawler_sources`, `system_audit_logs`.
-   * **Graceful Fallback**: Nếu chưa cấu hình `DATABASE_URL`, hệ thống tự chuyển sang Mock Data an toàn mà không làm sập ứng dụng.
+   * Lưu trữ đầy đủ các bảng nghiệp vụ & cấu hình: `models_3d`, `orders`, `laymor_orders_store`, `shop_catalog_store`, `laymor_users_store`, `wallet_transactions`, `ai_knowledge_rules`, `ai_learning_cases`, `trends_analytics`, `crawler_sources`, `obsidian_vault_notes`, `system_config_store`, `system_audit_logs`.
+   * **Graceful Fallback**: Nếu chưa cấu hình `DATABASE_URL`, hệ thống tự chuyển sang Supabase KV / Mock Data an toàn mà không làm sập ứng dụng.
    * Endpoint sức khỏe DB: `/api/neon/health` • Endpoint khởi tạo schema: `/api/neon/migrate`.
 
 2. **Lưu trữ Tri Thức: GitHub Sync cho Obsidian Vault**:
@@ -131,37 +131,59 @@ Dự án được chia tách thành **6 Function Modules cốt lõi** độc l�
 | :--- | :--- | :---: | :---: | :--- |
 | **Studio** | Three.js WebGL 3D Viewer & Cầu nối `/studio ↔ /3dsim` | ✅ UI - Hook - BE | 🟢 Hoàn thành | Hỗ trợ Multi-Part/Multi-Plate, đồng bộ 2 chiều |
 | **Studio / 3dsim** | Bộ cắt lớp 2D-SDF Web Worker & Cắt sợi O(S) Zero-Drop | ✅ UI - Hook - BE | 🟢 Hoàn thành | Sợi nhựa khối 3D WebGL2 Volumetric Bead Shader |
-| **Studio / 3dsim** | Tree Support 3.0, Backtrack Pruning & Support Gốc Bambu | ✅ UI - Hook - BE | 🟢 Hoàn thành | Chống đâm xuyên mẫu 100%, lưới SDF `108x108`, nạp `.gcode.3mf` gốc |
+| **Studio / 3dsim** | Tree Support 3D Lofted Manifold & Phân tách Interface `role===6` | ✅ UI - Hook - BE | 🟢 Hoàn thành | Vỏ cây liền khối Laplacian 3D, gốc Bambu `5.8–10mm`, căn đáy `0.000mm`, chống lem màu tím |
+| **3dsim QC** | Đối chiếu song song đa phiên (2–4 cấu hình), Khóa QC & Xuất `.JSON` | ✅ UI - Hook - BE | 🟢 Hoàn thành | Tô sáng thông số lệch (Churn), áp lại cấu hình 1 chạm & tải biên bản QC Audit |
 | **Cloud Slicer** | Fly.io Headless OrcaSlicer v2.2.0 + PrusaSlicer C++ Worker | ✅ UI - Hook - BE | 🟢 Hoàn thành | Đã deploy tại `laymor3d-slicer-worker.fly.dev` (Singapore `sin`) |
 | **Studio / 3dsim** | Xuất `.3MF` / `.STL` Tùy chọn Kèm hoặc Tách Tree Support | ✅ UI - Hook - BE | 🟢 Hoàn thành | Đóng gói đầy đủ Bambu Studio Profile để in ngay |
 | **Studio / 3dsim** | Đặc trưng hình học 12D, Chuyên gia AI Copilot & Tự học RAG | ✅ UI - Hook - BE | 🟢 Hoàn thành | Tư vấn 6 nhóm thông số, Vision chẩn đoán ảnh lỗi |
 | **UI / Icons** | Hệ thống Icon Minimalist CAD/Architectural độc quyền | ✅ UI - Hook - BE | 🟢 Hoàn thành | Thay thế 100% icon mặc định trên 87+ tệp giao diện |
-| **Admin / Auth** | Đăng nhập riêng, Master Admin & Phân quyền từng vùng/chức năng | ✅ UI - Hook - BE | 🟢 Hoàn thành | Quản lý tài khoản trải nghiệm & duyệt Kho Tri Thức Lỗi |
+| **Admin / Auth** | Cô lập phiên đa người dùng HMAC SSO, Băm `scrypt` & Phân quyền vùng | ✅ UI - Hook - BE | 🟢 Hoàn thành | `resolveRequestActiveUser` độc lập từng request, lưu trữ Neon `laymor_users_store` |
 | **Crawler** | Quét dữ liệu 8+ nền tảng 3D | ✅ UI - Hook - BE | 🟢 Hoàn thành | MakerWorld, Printables, Thingiverse... |
 | **Crawler** | AI trích xuất Video YouTube in 3D | ✅ UI - Hook - BE | 🟢 Hoàn thành | Gemini phân tích và lập thẻ kỹ thuật |
 | **Crawler** | GitHub Vault Sync Service | ✅ UI - Hook - BE | 🟢 Hoàn thành | Đồng bộ file markdown lên GitHub repo |
-| **Database** | Neon Serverless PostgreSQL | ✅ UI - Hook - BE | 🟢 Hoàn thành | Scale-to-zero, tự động migrate schema |
+| **Database** | Neon Serverless PostgreSQL (13 bảng nghiệp vụ & JSONB Store) | ✅ UI - Hook - BE | 🟢 Hoàn thành | Scale-to-zero, tự động migrate schema qua `/api/neon/migrate` |
 | **Trends** | Bảng xếp hạng tăng trưởng (Velocity) | ✅ UI - Hook - BE | 🟢 Hoàn thành | Top 5 mô hình hot nhất tuần |
 | **Trends** | Gemini Market Analysis Engine | ✅ UI - Hook - BE | 🟢 Hoàn thành | Gợi ý thương mại hóa & sản phẩm ngách |
-| **Shop** | Danh mục cuộn nhựa & phụ kiện FDM | ✅ UI - Hook - BE | 🟢 Hoàn thành | PLA, PETG, PETG-CF, ABS |
-| **Shop** | Chợ mô hình 3D bản quyền | ✅ UI - Hook - BE | 🟢 Hoàn thành | Tải file số trực tiếp |
+| **Shop** | Kho hàng Shop Catalog Neon Postgres & Trừ/Hoàn tồn kho thực tế | ✅ UI - Hook - BE | 🟢 Hoàn thành | Chặn đặt quá tồn kho, khấu trừ khi đặt hàng & hoàn tồn khi hủy đơn |
+| **Shop** | Chợ mô hình 3D bản quyền & Ký quỹ Seller Escrow (92% / 8%) | ✅ UI - Hook - BE | 🟢 Hoàn thành | Tải file số, duyệt sản phẩm Seller & lệnh rút tiền |
 | **Shop** | Báo giá dịch vụ in gia công tự động | ✅ UI - Hook - BE | 🟢 Hoàn thành | Tính theo trọng lượng & giờ máy in |
-| **Wallet** | Ví điện tử ảo & Cổng nạp VietQR/MoMo | ✅ UI - Hook - BE | 🟢 Hoàn thành | Tự động sinh mã QR nạp tiền tức thì |
-| **Orders** | Pipeline điều phối xưởng Bambu Lab | ✅ UI - Hook - BE | 🟢 Hoàn thành | Cắt lớp -> Đang in -> Hậu kỳ -> Ship |
+| **Wallet / Payment** | Ví điện tử cô lập theo User & Webhook VietQR (SePay/Casso/PayOS) | ✅ UI - Hook - BE | 🟢 Hoàn thành | Đối soát ngân hàng tự động 24/7, chống nhân đôi GD & khóa giả mạo số dư |
+| **Orders** | Pipeline điều phối xưởng Bambu Lab đồng bộ Neon Postgres | ✅ UI - Hook - BE | 🟢 Hoàn thành | Cắt lớp -> Đang in -> Hậu kỳ -> Bảo hành 1 đổi 1 -> Hoàn tiền |
 | **Admin** | Cấu hình API Key động & Telemetry | ✅ UI - Hook - BE | 🟢 Hoàn thành | Lưu trữ an toàn, thay key không cần deploy |
 
 ---
 
-## 🌐 7. Giao Diện Trực Quan Web: `overview.html`
+## 🌐 7. Giao Diện Trực Quan Web: `/overview` (`overview.html`)
 
-File trực quan tương tác đặt tại:
-* Đường dẫn vật lý: `overview.html` (gốc dự án) và `public/overview.html`
-* Truy cập trên trình duyệt nội bộ: `http://localhost:3000/overview.html`
-* Cung cấp sơ đồ đồ họa động, chuyển đổi trực quan giữa 3 lớp (UI - Hook - Backend), cấu trúc Neon Postgres và bộ lọc tương tác 6 Function Modules theo chuẩn Apple VisionOS Glassmorphism.
+Trang báo cáo tiến độ tương tác đặt tại:
+* Route ứng dụng chính: `/overview` (`src/app/overview/page.tsx`) — tự động chuyển hướng từ `overview.html` và `public/overview.html`
+* Truy cập trên trình duyệt nội bộ: `http://localhost:3000/overview`
+* Cung cấp bảng KPI tổng thể 8 Giai đoạn (Phases 01–08), mức độ hoàn thiện từng phân hệ và chi tiết các bước nghiệm thu theo chuẩn Apple VisionOS Glassmorphism.
 
 ---
 
-## 📌 8. Nhật Ký Cập Nhật Mới Nhất (Changelog v2.5.0 - 11/2026)
+## 📌 8. Nhật Ký Cập Nhật Mới Nhất (Changelog v2.7.0 - 11/2026)
+
+### 🚀 Bản Cập Nhật v2.7.0 (30/11/2026) — Nâng Cấp Lõi Tree Support Lofted 3D, Đối Chiếu QC, Bảo Mật Đa Phiên & Thanh Toán Thực Tế
+1. **Lưới Vỏ Cây Tree Support 3D Liền Khối (Multi-Layer Contour Lofting) & Chuẩn Hóa Bambu Studio (`/3dsim` & `/studio`)**:
+   - Thay thế hoàn toàn kiểu xếp chồng các vòng lát cắt phẳng rời rạc (stacked flat layer ribbons) bằng thuật toán **3D Contour Lofting** lấy mẫu đồng bộ 24 đỉnh góc tròn (`resampleClosedContourRing`), lọc bỏ tường đồng tâm bên trong chỉ giữ vỏ ngoài (outer bark), nối đồ thị phân nhánh cha-con đa tầng (`1-to-1`, `1-to-N`, `N-to-1`) và làm mượt **3-pass Vertical Laplacian Smoothing** tạo bề mặt thân cây côn tròn hữu cơ liền mạch.
+   - Sửa triệt để lỗi lem màu hồng tím Support Interface (`#d946ef`) dọc thân cành nghiêng bằng cách phân loại trực tiếp theo mã vai trò gốc `ExtrusionRole` của nhân C++ OrcaSlicer (`role === 6` cho Support Interface, `role === 5` cho thân cây chống xanh lá).
+   - Hiệu chỉnh thông số gốc cây chuẩn Bambu Studio Organic (`maxTrunkDiam = 5.8–10.0mm`, `tree_support_auto_brim = true`, `support_xy_distance = 0.42mm`) và sửa công thức hạ đáy sau khi xoay mẫu 3D (`Translate -> Rotate/Scale -> Ground = 0.000mm`), khớp khít tuyệt đối giữa thân mẫu, lát cắt và đế cây chống trên mặt bàn in.
+2. **Công Cụ Đối Chiếu Song Song Đa Phiên (2–4 Cấu Hình), Khóa Chuẩn QC & Xuất Biên Bản `.JSON` (`SimulationRunLogPanel.tsx`)**:
+   - Bổ sung chế độ chọn từ 2 đến 4 phiên chạy lịch sử để đặt lên ma trận đối chiếu trực quan (thời gian in, khối lượng nhựa, độ dài sợi, số lượng cây chống, tỷ lệ lỗi và toàn bộ thông số cắt lớp), tự động tô sáng các dòng thông số có biến động (Parameter Churn), khóa mốc chuẩn (`Khóa QC`), khôi phục cấu hình 1 chạm và xuất tệp **Biên Bản Nghiệm Thu QC (`.JSON`)**.
+3. **Cô Lập Phiên Đa Người Dùng HMAC SSO, Băm Mật Khẩu `scrypt` & Lưu Trữ Neon `laymor_users_store`**:
+   - Loại bỏ hoàn toàn biến trạng thái người dùng đơn lẻ (`singleton activeUserId`) trên các route `/api/auth/me`, `/api/wallet`, `/api/shop`, `/api/orders`, `/api/payment/*`; thay bằng `resolveRequestActiveUser(req)` xác thực độc lập từng request từ cookie `laymor_sso_token` ký HMAC-SHA256.
+   - Băm toàn bộ mật khẩu bằng `crypto.scryptSync` + so sánh hằng thời gian `timingSafeEqual`, loại bỏ trường `password` khỏi mọi phản hồi API (`sanitizeUserForClient`), khóa quyền quản trị chặt chẽ và lưu trữ đồng bộ tài khoản + lịch sử ví lên **Neon Postgres** (`laymor_users_store`, `wallet_transactions`).
+4. **Đồng Bộ Kho Hàng `ShopService` Lên Neon Postgres & Khấu Trừ / Hoàn Tồn Kho Vật Tư Tự Động**:
+   - Hợp nhất `ShopService` thành một nguồn dữ liệu duy nhất đồng bộ tự động với bảng `shop_catalog_store` và `laymor_orders_store` / `orders` trên Neon Postgres.
+   - Khi đặt hàng (`checkout`), hệ thống kiểm tra tồn kho thực tế (`validateOrderStock`), chặn đặt vượt số lượng tồn, khấu trừ trực tiếp `stockCount` cuộn nhựa / phụ kiện (`commitOrderStockDeduction`), và tự động cộng hoàn lại tồn kho (`restoreOrderStock`) kèm hoàn tiền ví 100% khi khách hủy đơn (`cancel_order`).
+5. **Cổng Webhook Đối Soát Ngân Hàng VietQR Tự Động (`SePay` / `Casso` / `PayOS`) & Khóa Chống Giả Mạo Số Dư**:
+   - Xây dựng endpoint `/api/payment/webhook` xác thực chữ ký HMAC-SHA256 / API Key, chống cộng trùng giao dịch theo mã tham chiếu ngân hàng (`referenceCode`), tự động khớp nội dung chuyển khoản `3DHUB NAP ...` để cộng tiền ví và ghi vết kiểm toán vào `system_audit_logs`.
+   - Khóa lỗ hổng tự truyền `amount` ở `/api/payment/confirm` (luôn đối chiếu `tx.amountVnd` gốc trên server, sửa lỗi cộng đúp số dư cũ và chặn tự xác nhận thủ công khi đã bật khóa Webhook ngân hàng), kết hợp cơ chế tự động kiểm tra trạng thái mỗi 4 giây ngay trên `TopUpModal.tsx`.
+
+---
+
+### 📋 Bản Cập Nhật Trước Đó (v2.5.0 - 11/2026)
 
 1. **Hệ thống Tree Support 3.0 & Triển Khai Thành Công Cloud Slicer Worker Trên Fly.io (`https://laymor3d-slicer-worker.fly.dev`)**:
    - **Cloud Slicer Worker (`cloud-slicer-worker/`)**: Đã đóng gói và triển khai trực tiếp nhân C++ **OrcaSlicer v2.2.0** (kèm bộ giải phẳng đệ quy `loadAndFlattenBblProfile` cho 3 cấu hình gốc `Bambu Lab P1S 0.4 nozzle`, `0.20mm Standard @BBL X1C`, `Bambu PLA Basic @BBL X1C`) kết hợp **PrusaSlicer C++ CLI** lên cụm máy chủ **Fly.io Singapore (`sin`)** với cơ chế **Scale-to-Zero** (`min_machines_running = 0`), kết nối tự động với `https://laymor3dcom.vercel.app`.

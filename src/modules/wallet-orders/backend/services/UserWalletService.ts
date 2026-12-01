@@ -1,55 +1,76 @@
 import { userRepository } from '@/backend/repositories/UserRepository';
 
 class UserWalletService {
-  private unlockedProfiles = new Set<string>(['benchy']);
+  private unlockedProfilesByUser = new Map<string, Set<string>>();
 
-  getBalance(): number {
-    return userRepository.getActiveUser().walletBalanceVnd;
+  private getUnlockedSet(userId?: string): Set<string> {
+    const uid = userId || userRepository.getDefaultCustomer().id;
+    let set = this.unlockedProfilesByUser.get(uid);
+    if (!set) {
+      set = new Set<string>(['benchy']);
+      this.unlockedProfilesByUser.set(uid, set);
+    }
+    return set;
   }
 
-  getUnlockedProfiles(): string[] {
-    return Array.from(this.unlockedProfiles);
+  getBalance(userId?: string): number {
+    const u = userId ? userRepository.getUserById(userId) : userRepository.getDefaultCustomer();
+    return u?.walletBalanceVnd ?? 0;
   }
 
-  topUp(amount: number): number {
-    const active = userRepository.getActiveUser();
-    return userRepository.updateBalance(active.id, amount);
+  getUnlockedProfiles(userId?: string): string[] {
+    return Array.from(this.getUnlockedSet(userId));
   }
 
-  hasUnlocked(modelId: string): boolean {
-    return this.unlockedProfiles.has(modelId);
+  topUp(amount: number, userId?: string): number {
+    const targetId = userId || userRepository.getDefaultCustomer().id;
+    return userRepository.updateBalance(targetId, amount);
   }
 
-  unlock(modelId: string, cost = 1000): { success: boolean; error?: string } {
-    if (this.unlockedProfiles.has(modelId)) {
+  hasUnlocked(modelId: string, userId?: string): boolean {
+    return this.getUnlockedSet(userId).has(modelId);
+  }
+
+  unlock(modelId: string, cost = 1000, userId?: string): { success: boolean; error?: string } {
+    const target = userId ? userRepository.getUserById(userId) : userRepository.getDefaultCustomer();
+    if (!target) return { success: false, error: 'Không tìm thấy tài khoản' };
+    const set = this.getUnlockedSet(target.id);
+    if (set.has(modelId)) {
       return { success: true };
     }
-    const active = userRepository.getActiveUser();
-    if (active.walletBalanceVnd < cost) {
+    if (target.walletBalanceVnd < cost) {
       return { success: false, error: 'Số dư ví không đủ' };
     }
-    userRepository.updateBalance(active.id, -cost);
-    this.unlockedProfiles.add(modelId);
+    userRepository.updateBalance(target.id, -cost);
+    set.add(modelId);
     return { success: true };
   }
 
-  lock(modelId: string, refund = 1000): void {
-    if (this.unlockedProfiles.has(modelId)) {
-      this.unlockedProfiles.delete(modelId);
-      const active = userRepository.getActiveUser();
-      userRepository.updateBalance(active.id, refund);
+  lock(modelId: string, refund = 1000, userId?: string): void {
+    const targetId = userId || userRepository.getDefaultCustomer().id;
+    const set = this.getUnlockedSet(targetId);
+    if (set.has(modelId)) {
+      set.delete(modelId);
+      userRepository.updateBalance(targetId, refund);
     }
   }
 
-  deduct(amount: number, reason?: string): { success: boolean; newBalance: number; error?: string } {
-    const active = userRepository.getActiveUser();
-    if (active.walletBalanceVnd < amount) {
-      return { success: false, newBalance: active.walletBalanceVnd, error: 'Số dư ví không đủ' };
+  deduct(
+    amount: number,
+    reason?: string,
+    userId?: string
+  ): { success: boolean; newBalance: number; error?: string } {
+    const target = userId ? userRepository.getUserById(userId) : userRepository.getDefaultCustomer();
+    if (!target) {
+      return { success: false, newBalance: 0, error: 'Không tìm thấy tài khoản' };
     }
-    const newBal = userRepository.updateBalance(active.id, -amount);
+    if (target.walletBalanceVnd < amount) {
+      return { success: false, newBalance: target.walletBalanceVnd, error: 'Số dư ví không đủ' };
+    }
+    const newBal = userRepository.updateBalance(target.id, -amount);
     if (reason) {
       userRepository.addTransaction({
-        userId: active.id,
+        userId: target.id,
         amountVnd: amount,
         method: 'wallet',
         type: 'withdraw',
@@ -60,12 +81,12 @@ class UserWalletService {
     return { success: true, newBalance: newBal };
   }
 
-  deposit(amount: number, reason?: string): number {
-    const active = userRepository.getActiveUser();
-    const newBal = userRepository.updateBalance(active.id, amount);
+  deposit(amount: number, reason?: string, userId?: string): number {
+    const targetId = userId || userRepository.getDefaultCustomer().id;
+    const newBal = userRepository.updateBalance(targetId, amount);
     if (reason) {
       userRepository.addTransaction({
-        userId: active.id,
+        userId: targetId,
         amountVnd: amount,
         method: 'wallet',
         type: 'deposit',

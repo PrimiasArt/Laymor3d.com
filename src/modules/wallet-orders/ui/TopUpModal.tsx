@@ -51,6 +51,7 @@ export function TopUpModal({
   const [isConfirming, setIsConfirming] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [countdownSeconds, setCountdownSeconds] = useState(600); // 10 phút
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   const effectiveAmount = customAmount ? Number(customAmount) || selectedAmount : selectedAmount;
 
@@ -60,6 +61,7 @@ export function TopUpModal({
       setStep('select');
       setPaymentData(null);
       setCountdownSeconds(600);
+      setStatusNotice(null);
     }
   }, [isOpen]);
 
@@ -71,6 +73,36 @@ export function TopUpModal({
     }, 1000);
     return () => clearInterval(interval);
   }, [step]);
+
+  // Tự động kiểm tra đối soát VietQR Webhook mỗi 4 giây khi đang ở bước quét QR
+  useEffect(() => {
+    const txId = paymentData?.transaction?.id;
+    if (!isOpen || step !== 'qr' || !txId) return;
+
+    let cancelled = false;
+    const pollInterval = setInterval(async () => {
+      try {
+        const res = await fetch('/api/payment/confirm', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ transactionId: txId, action: 'check_status' }),
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (!cancelled && data.success && data.status === 'completed') {
+          onTopUp(Number(data.creditedAmountVnd || paymentData?.amountVnd || effectiveAmount));
+          setStep('success');
+        }
+      } catch {
+        // Ignore transient network error during background polling
+      }
+    }, 4000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(pollInterval);
+    };
+  }, [isOpen, step, paymentData, effectiveAmount, onTopUp]);
 
   if (!isOpen) return null;
 
@@ -104,24 +136,29 @@ export function TopUpModal({
 
   const handleConfirmPayment = async () => {
     setIsConfirming(true);
+    setStatusNotice(null);
     try {
       const res = await fetch('/api/payment/confirm', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           transactionId: paymentData?.transaction?.id,
-          amount: effectiveAmount,
         }),
       });
       const data = await res.json();
-      if (res.ok && data.success) {
-        onTopUp(effectiveAmount);
+      if (res.ok && data.success && data.status === 'completed') {
+        onTopUp(Number(data.creditedAmountVnd || paymentData?.amountVnd || effectiveAmount));
         setStep('success');
+      } else if (res.status === 202 || data.pendingWebhook) {
+        setStatusNotice(
+          data.error ||
+            'Hệ thống đang lắng nghe đối soát tự động từ Ngân hàng (5–30 giây). Cửa sổ sẽ tự hoàn tất ngay khi giao dịch khớp!'
+        );
       } else {
-        alert(data.error || 'Xác nhận giao dịch thất bại');
+        setStatusNotice(data.error || 'Xác nhận giao dịch thất bại');
       }
     } catch (err: any) {
-      alert(`Lỗi xác nhận: ${err.message}`);
+      setStatusNotice(`Lỗi kết nối máy chủ: ${err.message}`);
     } finally {
       setIsConfirming(false);
     }
@@ -348,6 +385,14 @@ export function TopUpModal({
                 </div>
               </div>
             </div>
+
+            {/* Status Notice for Live Webhook Reconciliation */}
+            {statusNotice && (
+              <div className="p-3.5 rounded-2xl bg-[#0071E3]/8 border border-[#0071E3]/20 text-xs text-[#1D1D1F] flex items-start gap-2.5">
+                <ShieldCheck className="w-4 h-4 text-[#0071E3] shrink-0 mt-0.5" />
+                <span className="leading-relaxed">{statusNotice}</span>
+              </div>
+            )}
 
             {/* Action Buttons */}
             <div className="flex items-center gap-3 pt-2">

@@ -98,14 +98,14 @@ const PROJECT_PHASES: ProjectPhase[] = [
   {
     id: 'phase-2',
     phaseNumber: 'Phase 02',
-    title: 'Phát Triển Khung Không Gian 3D, Cắt Lớp 2D-SDF Web Worker & Volumetric Shader',
-    subtitle: 'Xây dựng bộ khung hiển thị 3D WebGL2 Volumetric Bead Shader, cắt lớp 2D-SDF đa luồng, Multi-Part/Multi-Plate và Tree Support 2 tầng không xuyên mẫu',
-    timeline: 'Giai đoạn 2 • Đã hoàn tất 2D-SDF Slicer, Volumetric Shader & Tree Support Backtrack Pruning',
-    progressPercent: 90,
+    title: 'Phát Triển Khung Không Gian 3D, Cắt Lớp 2D-SDF Web Worker & Vỏ Cây Tree Support 3D Lofted',
+    subtitle: 'Xây dựng bộ khung hiển thị 3D WebGL2 Volumetric Bead Shader, cắt lớp 2D-SDF đa luồng, Multi-Part/Multi-Plate và vỏ cây chống 3D Lofted Manifold mượt mà không lem màu',
+    timeline: 'Giai đoạn 2 • Đã hoàn tất 3D Lofted Tree Support, Căn đáy 0.000mm & Volumetric Shader',
+    progressPercent: 96,
     status: 'active',
-    statusLabel: 'Đạt 90% (Đã có 2D-SDF Worker, Multi-Plate & Chống xuyên mẫu)',
+    statusLabel: 'Đạt 96% (Đã nâng cấp Vỏ 3D Lofted Tree Support & Căn đáy 0.000mm)',
     businessValue:
-      'Đảm bảo khả năng nạp mượt mà các tệp .3MF đa chi tiết/đa bàn in (Multi-Part & Multi-Plate), hiển thị sợi nhựa khối 3D (Volumetric Bead Shader) theo từng lớp và dựng Tree Support 2 tầng cô lập từng chi tiết, tuyệt đối không đâm xuyên qua thân mẫu.',
+      'Đảm bảo nạp mượt mà tệp .3MF đa chi tiết/đa bàn in, hiển thị sợi nhựa khối 3D theo từng lớp, dựng vỏ cây Tree Support côn tròn liền khối chuẩn Bambu Studio Organic (5.8–10mm), phân tách đúng Interface role===6 không lem màu và bám khít bàn in 0.000mm sau mọi phép xoay.',
     steps: [
       {
         code: 'Bước 2.1',
@@ -125,19 +125,19 @@ const PROJECT_PHASES: ProjectPhase[] = [
       },
       {
         code: 'Bước 2.3',
-        title: 'Điều chỉnh lại bố cục vùng điều khiển 3D theo góp ý UI/UX',
+        title: 'Điều chỉnh tinh gọn bố cục vùng điều khiển 3D & Đồng bộ tọa độ đáy bàn in (0.000mm)',
         description:
-          'Sắp xếp lại vị trí các thanh công cụ, HUD cảnh báo và bảng thông số trong buồng 3D không chồng chéo, dễ thao tác trên nhiều kích thước màn hình.',
+          'Đã đồng bộ công thức hạ đáy sau xoay 3D (Translate -> Rotate/Scale -> Ground = 0.000mm) giữa khung mẫu, lát cắt và cây chống; tiếp tục tinh chỉnh chi tiết trải nghiệm HUD theo phản hồi thực tế.',
         status: 'in_progress',
-        deliverable: 'Giao diện buồng 3D tối ưu mới',
+        deliverable: 'Giao diện buồng 3D & Căn đáy chuẩn 0.000mm',
       },
       {
         code: 'Bước 2.4',
-        title: 'Tree Support 3.0 (Lưới SDF 108×108), Hạ cánh thông minh & Cắt tỉa ngược chống đâm xuyên',
+        title: 'Tree Support 3D Multi-Layer Contour Lofting, Phân loại Interface role===6 & Chống đâm xuyên',
         description:
-          'Hiển thị rõ 2 tầng Tree Support, nâng lưới 2D-SDF lên 108×108, tự động đáp nhánh lên bệ mẫu khi BuildPlateOnly bị chắn, khóa ngọn đỡ trúng tâm Interface Pad và loại bỏ 100% nhánh đâm xuyên mẫu.',
+          'Nối lưới đa tầng 24 đỉnh kết hợp làm mượt 3-pass Vertical Laplacian tạo vỏ thân cây 3D liền khối chuẩn Bambu Organic (gốc 5.8–10mm, auto brim), tách chuẩn xác đệm tiếp xúc role===6 không lem màu dọc thân nghiêng và chống đâm xuyên mẫu 100%.',
         status: 'completed',
-        deliverable: 'Tree Support 3.0 Chống Xuyên Mẫu & Đọc 3MF tốc độ cao',
+        deliverable: 'Vỏ Cây 3D Lofted Manifold & Interface Chuẩn Orca C++',
       },
     ],
   },
@@ -190,22 +190,22 @@ const PROJECT_PHASES: ProjectPhase[] = [
   {
     id: 'phase-4',
     phaseNumber: 'Phase 04',
-    title: 'Xây Dựng Tính Năng Đối Chiếu Thông Số & Kiểm Định Chéo',
-    subtitle: 'So sánh trực tiếp giữa các cấu hình, kiểm định vật lý FDM 12 chiều và kiểm soát chất lượng phiên in',
-    timeline: 'Giai đoạn 4 • Đang phát triển (Đã có Physics Audit & RAG Check)',
-    progressPercent: 30,
+    title: 'Xây Dựng Tính Năng Đối Chiếu Thông Số Đa Phiên & Kiểm Định Nghiệm Thu QC',
+    subtitle: 'So sánh song song 2–4 cấu hình lịch sử, tô sáng biến động Churn, khóa mốc chuẩn QC và xuất biên bản nghiệm thu .JSON',
+    timeline: 'Giai đoạn 4 • Đã hoàn tất Đối chiếu song song 2–4 phiên, Khóa QC & Xuất Biên bản JSON',
+    progressPercent: 88,
     status: 'active',
-    statusLabel: 'Đang phát triển (30%)',
+    statusLabel: 'Đạt 88% (Đã có So sánh 2–4 phiên, Khóa QC & Xuất JSON)',
     businessValue:
-      'Giúp đối chiếu rõ ràng sự khác biệt khi thay đổi thông số in, phát hiện ngay các thông số vượt ngưỡng lưu lượng/nhiệt độ an toàn và đánh giá hiệu quả tối ưu.',
+      'Giúp kỹ sư và khách hàng đặt 2–4 phiên cấu hình lên bàn cân song song, phát hiện tức thì sự chênh lệch thời gian in, khối lượng nhựa, số nhánh Tree Support và xuất biên bản nghiệm thu QC chuẩn xác.',
     steps: [
       {
         code: 'Bước 4.1',
-        title: 'Phát triển công cụ đối chiếu đa phiên (Session Comparison)',
+        title: 'Phát triển công cụ đối chiếu song song đa phiên (2–4 Session Side-by-Side Matrix)',
         description:
-          'Đã có bảng Nhật ký phiên chạy (Simulation Run Logs) lưu trữ và khôi phục nhanh cấu hình; đang mở rộng chế độ đặt 2+ cấu hình song song để so sánh trực quan.',
-        status: 'in_progress',
-        deliverable: 'Tính năng đối chiếu cấu hình trực quan',
+          'Cho phép chọn trực tiếp từ 2 đến 4 phiên chạy trong Simulation Run Logs để đối chiếu song song thời gian in, gram nhựa, độ dài sợi, số cây chống, tỷ lệ lỗi và toàn bộ thông số cắt lớp kèm nút khôi phục 1 chạm.',
+        status: 'completed',
+        deliverable: 'Ma trận đối chiếu song song 2–4 cấu hình',
       },
       {
         code: 'Bước 4.2',
@@ -217,41 +217,41 @@ const PROJECT_PHASES: ProjectPhase[] = [
       },
       {
         code: 'Bước 4.3',
-        title: 'Theo dõi lịch sử biến động thông số & khóa cấu hình chuẩn',
+        title: 'Theo dõi lịch sử biến động thông số (Parameter Churn) & Khóa mốc chuẩn (Khóa QC)',
         description:
-          'Ghi nhận chi tiết từng lần tinh chỉnh thông số lên Supabase & Google Sheets, thống kê các thông số hay bị thay đổi (Churn) và khóa biên bản cấu hình tối ưu.',
-        status: 'in_progress',
-        deliverable: 'Hệ thống nhật ký & khóa hồ sơ đối chiếu',
+          'Tự động phát hiện và tô sáng các thông số bị thay đổi giữa các phiên chạy, hỗ trợ đánh dấu khóa phiên chuẩn (QC Baseline Lock) và đồng bộ nhật ký lên Cloud & Google Sheets.',
+        status: 'completed',
+        deliverable: 'Tính năng Khóa QC & Tô sáng biến động Churn',
       },
       {
         code: 'Bước 4.4',
-        title: 'Xuất báo cáo đối chiếu nghiệm thu chất lượng (QC Audit)',
+        title: 'Xuất biên bản đối chiếu nghiệm thu chất lượng (.JSON QC Audit Report)',
         description:
-          'Tổng hợp biên bản đối chiếu toàn diện giữa yêu cầu đặt hàng của khách và thông số kỹ thuật thực tế áp dụng tại xưởng.',
-        status: 'upcoming',
-        deliverable: 'Hệ thống biên bản đối chiếu QC',
+          'Tự động tổng hợp và tải xuống tệp Biên bản nghiệm thu QC (.JSON) chứa đầy đủ mốc chuẩn Baseline, bảng chênh lệch thông số và chỉ số dự toán giữa các phiên chạy.',
+        status: 'completed',
+        deliverable: 'Trình xuất Biên bản Nghiệm thu QC (.JSON)',
       },
     ],
   },
   {
     id: 'phase-5',
     phaseNumber: 'Phase 05',
-    title: 'Xây Dựng Hệ Thống Đăng Nhập Tài Khoản & Phân Quyền Chi Tiết Từng Vùng Chức Năng',
-    subtitle: 'Bỏ chế độ chọn tài khoản giả lập, triển khai cổng đăng nhập riêng cùng quyền Quản trị viên tối cao kiểm soát từng vùng hiển thị và kho tri thức',
-    timeline: 'Giai đoạn 5 • Đã triển khai Đăng nhập & Phân quyền Admin',
-    progressPercent: 45,
+    title: 'Hệ Thống Đăng Nhập Cô Lập Đa Phiên HMAC SSO, Băm Mật Khẩu scrypt & Phân Quyền Chi Tiết',
+    subtitle: 'Cô lập hoàn toàn phiên làm việc từng người dùng qua cookie HMAC-SHA256, băm mật khẩu scrypt, phân quyền từng vùng chức năng và lưu trữ Neon Postgres',
+    timeline: 'Giai đoạn 5 • Đã hoàn tất Cô lập phiên đa người dùng HMAC SSO, scrypt & Neon Store',
+    progressPercent: 88,
     status: 'active',
-    statusLabel: 'Đang xây dựng (45%)',
+    statusLabel: 'Đạt 88% (Đã cô lập phiên HMAC SSO & Mã hóa scrypt)',
     businessValue:
-      'Loại bỏ hoàn toàn kiểu chọn tài khoản giả lập; vận hành hệ thống đăng nhập riêng biệt với tài khoản Admin toàn quyền tạo tài khoản trải nghiệm, tắt/mở từng vùng giao diện và từng chức năng cho mỗi người dùng.',
+      'Đảm bảo hàng trăm tài khoản khách hàng, Seller và Admin đăng nhập song song không bao giờ bị ghi đè phiên của nhau; mật khẩu được băm scrypt an toàn và lưu trữ bền vững trên Neon Postgres.',
     steps: [
       {
         code: 'Bước 5.1',
-        title: 'Triển khai hệ thống đăng nhập riêng & Tài khoản Quản trị viên tối cao (Master Admin)',
+        title: 'Cô lập phiên đa người dùng bằng HMAC SSO Cookie & Băm mật khẩu scrypt trên Neon Postgres',
         description:
-          'Bỏ hoàn toàn thanh chuyển đổi tài khoản giả lập cũ; thiết lập cổng đăng nhập xác thực bằng ID và Mật khẩu riêng với tài khoản Admin nắm toàn quyền điều khiển hệ thống.',
+          'Xác thực độc lập từng request qua resolveRequestActiveUser(req) từ token ký HMAC-SHA256, băm mật khẩu bằng crypto.scryptSync + timingSafeEqual, ẩn hoàn toàn trường mật khẩu và đồng bộ bảng laymor_users_store.',
         status: 'completed',
-        deliverable: 'Hệ thống Đăng nhập & Xác thực thực tế',
+        deliverable: 'Cô lập phiên đa người dùng HMAC SSO & scrypt',
       },
       {
         code: 'Bước 5.2',
@@ -282,46 +282,46 @@ const PROJECT_PHASES: ProjectPhase[] = [
   {
     id: 'phase-6',
     phaseNumber: 'Phase 06',
-    title: 'Hoàn Thiện Thương Mại Điện Tử, Ví Thanh Toán & Kho Vật Tư',
-    subtitle: 'Kết nối thanh toán thực tế, đồng bộ tồn kho nguyên vật liệu và tự động hóa quy trình đơn hàng',
-    timeline: 'Giai đoạn 6 • Lộ trình kế tiếp',
-    progressPercent: 10,
-    status: 'upcoming',
-    statusLabel: 'Chuẩn bị triển khai (10%)',
+    title: 'Thương Mại Điện Tử Thực Tế, Webhook Ngân Hàng VietQR & Quản Trị Kho Vật Tư Neon Postgres',
+    subtitle: 'Đối soát tự động giao dịch nạp ví qua Webhook SePay/Casso/PayOS, khóa chống giả mạo số dư và tự động trừ/hoàn tồn kho cuộn nhựa thực tế trên Neon Postgres',
+    timeline: 'Giai đoạn 6 • Đã vận hành Webhook VietQR 24/7 & Khấu trừ tồn kho thực tế trên Neon',
+    progressPercent: 78,
+    status: 'active',
+    statusLabel: 'Đạt 78% (Đã có Webhook VietQR & Kho vật tư Neon)',
     businessValue:
-      'Chuyển đổi cửa hàng và ví tiền từ dữ liệu mẫu sang vận hành thực tế, quản lý chính xác tồn kho vật tư và dòng tiền giao dịch.',
+      'Vận hành khép kín dòng tiền và kho hàng thực tế: tự động cộng ví khi ngân hàng báo có qua VietQR Webhook, chặn đặt quá số lượng tồn kho và tự động hoàn kho + hoàn ví khi khách hủy đơn.',
     steps: [
       {
         code: 'Bước 6.1',
-        title: 'Tích hợp cổng thanh toán & đối soát giao dịch tự động',
+        title: 'Cổng Webhook đối soát ngân hàng tự động (SePay / Casso / PayOS) & Khóa an toàn giao dịch',
         description:
-          'Xác thực giao dịch nạp tiền và thanh toán đơn hàng tự động theo thời gian thực, thay thế cơ chế xác nhận thử nghiệm.',
-        status: 'upcoming',
-        deliverable: 'Hệ thống thanh toán & đối soát thực',
+          'Triển khai /api/payment/webhook xác thực chữ ký HMAC/API-Key, chống nhân đôi mã tham chiếu, tự động cộng ví theo nội dung 3DHUB NAP, khóa sửa số tiền từ client và tự động polling 4 giây trên TopUpModal.',
+        status: 'completed',
+        deliverable: 'Webhook Ngân hàng VietQR 24/7 & Khóa chống giả mạo',
       },
       {
         code: 'Bước 6.2',
-        title: 'Xây dựng hệ thống Quản lý Tồn kho Vật liệu & Phụ kiện',
+        title: 'Đồng bộ Kho vật liệu & Phụ kiện lên Neon Postgres (shop_catalog_store) kèm Trừ/Hoàn tồn kho tự động',
         description:
-          'Theo dõi số lượng cuộn nhựa theo màu sắc, chủng loại tại xưởng; tự động cảnh báo khi sắp hết hàng và khóa đặt in với màu nhựa tạm hết.',
-        status: 'upcoming',
-        deliverable: 'Module Quản trị Kho vật tư thực tế',
+          'Lưu trữ bền vững danh mục cuộn nhựa, phụ kiện, tài sản 3D và lệnh rút tiền Seller trên Neon Postgres; tự động chặn đơn vượt tồn, trừ stockCount khi thanh toán và hoàn lại tồn kho khi hủy đơn.',
+        status: 'completed',
+        deliverable: 'Kho vật tư Neon Postgres & Khấu trừ tồn kho thực tế',
       },
       {
         code: 'Bước 6.3',
-        title: 'Hoàn thiện luồng xử lý giỏ hàng, báo giá tùy chỉnh & hóa đơn',
+        title: 'Hoàn thiện luồng thanh toán giỏ hàng, ký quỹ Seller Escrow (92%/8%) & lưu trữ đơn hàng Neon',
         description:
-          'Hỗ trợ đặt in nhiều mẫu cùng lúc với các cấu hình vật liệu khác nhau, tính phí vận chuyển theo khu vực và xuất phiếu xác nhận đơn hàng.',
-        status: 'upcoming',
-        deliverable: 'Quy trình Thanh toán & Đặt hàng hoàn chỉnh',
+          'Cô lập ví điện tử theo từng tài khoản, tự động chia doanh thu ký quỹ Seller sau phí sàn 8% và lưu đồng thời đơn hàng vào bảng laymor_orders_store & orders trên Neon Postgres.',
+        status: 'completed',
+        deliverable: 'Luồng Đặt hàng, Ký quỹ Seller & Lưu đơn Neon',
       },
       {
         code: 'Bước 6.4',
-        title: 'Hệ thống thông báo trạng thái đơn hàng tự động cho khách',
+        title: 'Hệ thống thông báo đẩy đa kênh (Email / Zalo OA) theo tiến độ đơn hàng',
         description:
-          'Gửi thông báo tự động khi đơn hàng chuyển qua từng công đoạn: Đã duyệt file → Đang in → Đang xử lý hậu kỳ → Đã bàn giao vận chuyển.',
+          'Gửi thông báo tự động qua Email/Zalo khi đơn hàng chuyển qua từng công đoạn: Đã duyệt file → Đang in → Đang xử lý hậu kỳ → Đã bàn giao vận chuyển.',
         status: 'upcoming',
-        deliverable: 'Hệ thống thông báo tiến độ tự động',
+        deliverable: 'Hệ thống thông báo tiến độ tự động đa kênh',
       },
     ],
   },
@@ -428,32 +428,32 @@ const CURRENT_FOCUS_AREAS = [
     badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   },
   {
-    title: '2. Cắt Lớp 2D-SDF, Volumetric Shader, Tree Support Chống Xuyên Mẫu & Xuất .3MF Tùy Chọn',
-    status: 'Đạt 82% – 90%',
-    desc: 'Đã hoàn thiện bộ cắt lớp 2D-SDF Web Worker, sợi in khối 3D Volumetric Bead Shader, Tree Support 2 tầng cắt tỉa ngược (Backtrack Pruning) triệt tiêu 100% lỗi đâm xuyên mẫu, tùy chọn xuất .3MF có/không kèm Tree Support, kết hợp AI RAG 12D & Cloud OrcaSlicer Worker.',
+    title: '2. Vỏ Cây Tree Support 3D Lofted Manifold, Phân Loại Interface role===6 & Căn Đáy 0.000mm',
+    status: 'Đạt 92% – 96%',
+    desc: 'Đã nâng cấp vỏ thân cây chống 3D liền khối mượt mà (3-pass Laplacian Lofting, gốc Bambu Organic 5.8–10mm), triệt tiêu lỗi lem màu tím Interface trên thân nghiêng, căn đáy chính xác 0.000mm sau xoay 3D, kết hợp Cloud OrcaSlicer C++ trên Fly.io.',
     icon: Database,
     badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   },
   {
-    title: '3. Xây Dựng Tính Năng Đối Chiếu & Kiểm Định Vật Lý Chéo',
-    status: 'Đang phát triển (30%)',
-    desc: 'Đã tích hợp kiểm định vật lý FDM (lưu lượng Hotend, nhiệt độ, độ mảnh lật mẫu) và nhật ký phiên chạy; đang tiếp tục hoàn thiện giao diện đặt 2+ cấu hình song song và xuất biên bản nghiệm thu QC.',
+    title: '3. Đối Chiếu Song Song Đa Cấu Hình (2–4 Phiên), Khóa Chuẩn QC & Xuất Biên Bản .JSON',
+    status: 'Đạt 88% (Hoàn tất Ma trận QC)',
+    desc: 'Đã hoàn thiện tính năng chọn 2–4 phiên chạy lịch sử để đặt song song trên bảng đối chiếu, tự động tô sáng thông số lệch (Churn), khóa mốc chuẩn (Khóa QC), khôi phục cấu hình 1 chạm và tải xuống tệp Biên bản nghiệm thu QC (.JSON).',
     icon: GitCompare,
-    badgeColor: 'bg-cyan-50 text-cyan-800 border-cyan-200',
+    badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   },
   {
-    title: '4. Hệ Thống Đăng Nhập Riêng, Phân Quyền Từng Vùng & Quản Trị Tri Thức',
-    status: 'Đang hoàn thiện (45%)',
-    desc: 'Đã bỏ kiểu chọn tài khoản giả lập, triển khai hệ thống đăng nhập riêng cùng tài khoản Admin toàn quyền: tạo tài khoản trải nghiệm, tắt/mở từng vùng hiển thị & chức năng của từng người dùng, và chỉnh sửa kho kiến thức của bộ giả lập.',
+    title: '4. Cô Lập Phiên Đa Người Dùng HMAC SSO, Băm Mật Khẩu scrypt & Quản Trị Tri Thức',
+    status: 'Đạt 88% (Bảo mật đa phiên)',
+    desc: 'Đã cô lập hoàn toàn phiên làm việc theo từng request bằng cookie ký HMAC-SHA256, mã hóa mật khẩu scrypt, khóa quyền quản trị chặt chẽ, cô lập ví điện tử theo userId và lưu trữ bền vững trên bảng laymor_users_store của Neon Postgres.',
     icon: Users,
-    badgeColor: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+    badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   },
   {
-    title: '5. Hoàn Thiện Nghiệp Vụ Đặt Hàng, Kho Vật Tư & Thanh Toán Thực',
-    status: 'Chưa hoàn thiện (10%)',
-    desc: 'Còn nhiều luồng nghiệp vụ phía sau như quản lý tồn kho cuộn nhựa thực tế, đối soát thanh toán tự động, xử lý đơn lỗi và điều phối máy in tại xưởng đang nằm trong kế hoạch phát triển tiếp theo.',
+    title: '5. Cổng Webhook Ngân Hàng VietQR 24/7 & Khấu Trừ Tồn Kho Thực Tế Trên Neon Postgres',
+    status: 'Đạt 78% (Đã chạy Luồng Thực)',
+    desc: 'Đã tích hợp /api/payment/webhook đối soát tự động SePay / Casso / PayOS kèm polling 4 giây trên TopUpModal, đồng bộ kho Shop Catalog & Đơn hàng lên Neon Postgres, tự động trừ tồn kho khi đặt hàng và hoàn tồn kho + hoàn ví khi hủy đơn.',
     icon: Wrench,
-    badgeColor: 'bg-slate-100 text-slate-700 border-slate-300',
+    badgeColor: 'bg-cyan-50 text-cyan-800 border-cyan-200',
   },
 ];
 
@@ -468,18 +468,18 @@ const BUSINESS_MODULES = [
     icon: Palette,
   },
   {
-    name: 'Không Gian 3D Studio & Dự Toán Thể Tích Thực (/studio)',
-    role: 'Đã đồng bộ hai chiều với /3dsim, Tree Support cắt tỉa ngược chống đâm xuyên mẫu, tính thể tích thực Signed Tetrahedron & đặc trưng 12D',
-    progress: 78,
-    status: 'Đã nâng cấp lõi 3D',
-    statusStyle: 'bg-cyan-50 text-cyan-800 border-cyan-200',
+    name: 'Không Gian 3D Studio & Vỏ Cây 3D Lofted Support (/studio)',
+    role: 'Đồng bộ hai chiều với /3dsim, vỏ cây Tree Support 3D Lofted liền khối chuẩn Bambu Organic, thể tích thực Signed Tetrahedron & đặc trưng 12D',
+    progress: 90,
+    status: 'Hoạt động ổn định',
+    statusStyle: 'bg-emerald-50 text-emerald-800 border-emerald-200',
     href: '/studio',
     icon: Sparkles,
   },
   {
-    name: 'Bộ Giả Lập 2D-SDF, Volumetric Shader, Tree Support 2.0 & AI RAG (/3dsim)',
-    role: 'Cắt lớp 2D-SDF Worker & Volumetric Shader, hỗ trợ Multi-Part/Multi-Plate, Tree Support 2 tầng không xuyên mẫu, tùy chọn xuất .3MF kèm/tách Support & AI RAG 12D',
-    progress: 88,
+    name: 'Buồng Giả Lập 2D-SDF, Lofted Tree Support 3D & Cloud OrcaSlicer (/3dsim)',
+    role: 'Vỏ cây 3D Lofted không lem màu Interface role===6, căn đáy 0.000mm sau xoay, Multi-Part/Multi-Plate, xuất .3MF kèm/tách Support & AI RAG 12D',
+    progress: 95,
     status: 'Hoạt động ổn định',
     statusStyle: 'bg-emerald-50 text-emerald-800 border-emerald-200',
     href: '/3dsim',
@@ -487,39 +487,39 @@ const BUSINESS_MODULES = [
     isExternalSpa: true,
   },
   {
-    name: 'Tính Năng Đối Chiếu Thông Số & Kiểm Định Chéo',
-    role: 'Đã có kiểm định vật lý FDM, đối chiếu tương đồng RAG 12D & nhật ký phiên chạy; đang mở rộng so sánh song song đa phiên',
-    progress: 30,
-    status: 'Đang phát triển',
-    statusStyle: 'bg-cyan-50 text-cyan-800 border-cyan-200',
+    name: 'Ma Trận Đối Chiếu Đa Cấu Hình (2–4 Phiên) & Biên Bản QC (.JSON)',
+    role: 'So sánh song song 2–4 phiên lịch sử, tô sáng biến động thông số Churn, khóa mốc chuẩn QC, kiểm định vật lý FDM & xuất biên bản .JSON',
+    progress: 88,
+    status: 'Hoạt động ổn định',
+    statusStyle: 'bg-emerald-50 text-emerald-800 border-emerald-200',
     href: '/3dsim',
     icon: GitCompare,
     isExternalSpa: true,
   },
   {
-    name: 'Hệ Thống Đăng Nhập, Quản Trị Vùng Hiển Thị & Kho Tri Thức (/admin)',
-    role: 'Đã có đăng nhập riêng & Master Admin toàn quyền tạo tài khoản, tắt/mở vùng chức năng cho từng người dùng và chỉnh sửa tri thức giả lập',
-    progress: 45,
-    status: 'Đang mở rộng',
-    statusStyle: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+    name: 'Hệ Thống Đăng Nhập Cô Lập Đa Phiên HMAC SSO, scrypt & Quản Trị (/admin)',
+    role: 'Cô lập phiên từng người dùng bằng HMAC SSO cookie, băm mật khẩu scrypt, lưu trữ Neon Postgres, phân quyền từng vùng hiển thị & duyệt kho tri thức',
+    progress: 88,
+    status: 'Hoạt động ổn định',
+    statusStyle: 'bg-emerald-50 text-emerald-800 border-emerald-200',
     href: '/admin',
     icon: Users,
   },
   {
-    name: 'Cửa Hàng Vật Tư, Ví Điện Tử & Đặt In (/shop)',
-    role: 'Đang hiển thị dữ liệu mẫu để hình dung giao diện; chưa kết nối tồn kho thực và cổng đối soát tự động',
-    progress: 30,
-    status: 'Bản mẫu thử nghiệm',
-    statusStyle: 'bg-slate-100 text-slate-700 border-slate-300',
+    name: 'Cửa Hàng Kho Vật Tư Neon, Ví Cô Lập & Webhook VietQR 24/7 (/shop)',
+    role: 'Đã đồng bộ Shop Catalog & Đơn hàng lên Neon Postgres, tự động trừ/hoàn tồn kho vật tư khi đặt/hủy đơn và đối soát nạp ví qua Webhook SePay/Casso/PayOS',
+    progress: 78,
+    status: 'Đã nối DB & Webhook',
+    statusStyle: 'bg-cyan-50 text-cyan-800 border-cyan-200',
     href: '/shop',
     icon: ShoppingBag,
   },
   {
-    name: 'Điều Phối Xưởng Sản Xuất & Giao Vận Thực Tế',
-    role: 'Quản lý ca làm việc của nhân viên xưởng, kết nối lệnh in thực tế và tự động hóa giao nhận',
-    progress: 10,
-    status: 'Giai đoạn kế tiếp',
-    statusStyle: 'bg-slate-100 text-slate-700 border-slate-300',
+    name: 'Điều Phối Xưởng Sản Xuất Pilot & Giao Vận Toàn Quốc',
+    role: 'Pipeline gán máy in Bambu Lab đã đồng bộ Neon Postgres; bước kế tiếp là Pilot thực nghiệm tại xưởng và kết nối API đơn vị vận chuyển GHN/Viettel Post',
+    progress: 35,
+    status: 'Lộ trình kế tiếp',
+    statusStyle: 'bg-amber-50 text-amber-800 border-amber-200',
     href: '/admin',
     icon: Building2,
   },
@@ -552,13 +552,12 @@ export default function InvestorOverviewPage() {
             </h1>
 
             <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-              Dự án hiện đang ở <strong>Giai đoạn Thử nghiệm Nâng cao (Beta v2.5 ~55%)</strong>. Đợt nâng cấp mới nhất đã hoàn
-              thiện <strong>bộ cắt lớp 2D-SDF Web Worker, hiển thị sợi nhựa khối 3D (WebGL2 Volumetric Bead Shader)</strong>,{' '}
-              <strong>Tree Support 2 tầng cô lập từng chi tiết với thuật toán Backtrack Pruning triệt tiêu 100% lỗi đâm xuyên mẫu</strong>,{' '}
-              <strong>tùy chọn xuất tệp .3MF/.STL kèm hoặc tách riêng Tree Support</strong>, hỗ trợ{' '}
-              <strong>Multi-Part / Multi-Plate, Cloud OrcaSlicer Worker</strong> và <strong>AI Tự học RAG 12 chiều</strong>. Trọng tâm kế tiếp là{' '}
-              <strong>rà soát điều chỉnh UI/UX cùng khách hàng</strong>, mở rộng{' '}
-              <strong>so sánh song song đa cấu hình QC</strong> và hoàn thiện kho vật tư/thanh toán thực tế.
+              Dự án hiện đang ở <strong>Giai đoạn Thử nghiệm Hoàn thiện (Beta v2.7 ~74% toàn lộ trình 8 Phase)</strong>. Đợt nâng cấp v2.7.0 đã hoàn tất{' '}
+              <strong>vỏ cây Tree Support 3D Lofted Manifold liền khối mượt mà chuẩn Bambu Studio Organic (5.8–10mm), phân loại chính xác Interface role===6 không lem màu và căn đáy 0.000mm sau xoay</strong>,{' '}
+              <strong>ma trận đối chiếu song song 2–4 cấu hình lịch sử kèm Khóa QC &amp; xuất biên bản .JSON</strong>,{' '}
+              <strong>cô lập phiên đa người dùng HMAC SSO + băm mật khẩu scrypt trên Neon Postgres</strong>, cùng{' '}
+              <strong>cổng đối soát ngân hàng tự động VietQR Webhook (SePay/Casso/PayOS) và khấu trừ/hoàn tồn kho vật tư trực tiếp khi đặt hoặc hủy đơn</strong>. Trọng tâm kế tiếp là{' '}
+              <strong>thử nghiệm vận hành Pilot tại xưởng (Phase 07)</strong> và kết nối tự động đơn vị giao vận toàn quốc (Phase 08).
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -589,26 +588,26 @@ export default function InvestorOverviewPage() {
 
           {/* Executive KPI Summary Grid */}
           <div className="grid grid-cols-2 gap-3 sm:gap-4 shrink-0 lg:w-[370px]">
-            <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200/80 text-center">
-              <div className="text-2xl sm:text-3xl font-extrabold text-amber-700">~55%</div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-amber-900/70 mt-1">
+            <div className="p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200/80 text-center">
+              <div className="text-2xl sm:text-3xl font-extrabold text-emerald-700">~74%</div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-900/70 mt-1">
                 Tiến Độ Toàn Lộ Trình
               </div>
             </div>
             <div className="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/80 text-center">
-              <div className="text-2xl sm:text-3xl font-extrabold text-slate-900">8 Phases</div>
+              <div className="text-2xl sm:text-3xl font-extrabold text-slate-900">6 / 8</div>
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mt-1">
-                Kế Hoạch Triển Khai
+                Phases Đã Vận Hành
               </div>
             </div>
-            <div className="p-4 rounded-2xl bg-rose-50/80 border border-rose-200/80 text-center">
-              <div className="text-2xl sm:text-3xl font-extrabold text-rose-700">5 Hạng Mục</div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-rose-900/70 mt-1">
-                Đang Xử Lý &amp; Điều Chỉnh
+            <div className="p-4 rounded-2xl bg-cyan-50/80 border border-cyan-200/80 text-center">
+              <div className="text-2xl sm:text-3xl font-extrabold text-cyan-700">13 Bảng</div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-cyan-900/70 mt-1">
+                Neon Serverless DB
               </div>
             </div>
             <div className="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/80 text-center">
-              <div className="text-2xl sm:text-3xl font-extrabold text-slate-800">Beta v2.5</div>
+              <div className="text-2xl sm:text-3xl font-extrabold text-slate-800">Beta v2.7</div>
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mt-1">
                 Trạng Thái Hiện Tại
               </div>
@@ -620,14 +619,14 @@ export default function InvestorOverviewPage() {
         <div className="mt-8 pt-6 border-t border-slate-200/80">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs font-bold text-slate-700 mb-2">
             <span>TIẾN ĐỘ TỔNG THỂ TRÊN TOÀN BỘ 8 GIAI ĐOẠN PHÁT TRIỂN (PHASE 01 – PHASE 08)</span>
-            <span className="text-amber-700 font-mono">
-              Đạt ~55% • Đã tích hợp 2D-SDF Slicer, Volumetric Shader, Tree Support Backtrack Pruning, Xuất .3MF Tùy chọn Support &amp; AI RAG 12D
+            <span className="text-emerald-700 font-mono">
+              Đạt ~74% • Đã hoàn tất Lofted Tree Support 3D, Đối chiếu QC 2–4 phiên, Cô lập phiên HMAC SSO, Kho Neon &amp; Webhook VietQR
             </span>
           </div>
           <div className="w-full h-3 rounded-full bg-slate-100 border border-slate-200/80 overflow-hidden p-0.5">
             <div
               className="h-full rounded-full bg-gradient-to-r from-cyan-600 via-sky-500 to-emerald-500 transition-all duration-500"
-              style={{ width: '55%' }}
+              style={{ width: '74%' }}
             />
           </div>
         </div>
@@ -947,10 +946,10 @@ export default function InvestorOverviewPage() {
               Lưu Ý Về Giai Đoạn Thử Nghiệm &amp; Bảo Mật Thông Tin Dự Án
             </h3>
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Website hiện đang trong <strong>Giai đoạn Thử nghiệm Nâng cao (Beta v2.3)</strong>. Giao diện UI/UX sẽ
-              tiếp tục được điều chỉnh sau các buổi làm việc với phía khách hàng; bộ dữ liệu Bambu Studio, công cụ đối
-              chiếu QC và hệ thống tài khoản (Admin – Nhân viên – Khách hàng) đang tiếp tục hoàn thiện. Toàn bộ thông tin
-              kỹ thuật, mã nguồn và kết nối hệ thống được ẩn nhằm bảo mật tuyệt đối tài sản dự án.
+              Website hiện đang trong <strong>Giai đoạn Thử nghiệm Hoàn thiện (Beta v2.7)</strong>. Toàn bộ lõi mô phỏng 3D Lofted
+              Tree Support, ma trận đối chiếu nghiệm thu QC đa phiên, hệ thống xác thực đa người dùng HMAC SSO + scrypt, kho vật
+              tư Neon Postgres và cổng Webhook đối soát ngân hàng VietQR đã sẵn sàng cho giai đoạn chạy thử nghiệm Pilot tại xưởng
+              (Phase 07). Mọi khóa kết nối cơ sở dữ liệu và API hệ thống được bảo mật nghiêm ngặt ở tầng máy chủ.
             </p>
           </div>
         </div>

@@ -260,12 +260,20 @@ export function PrintSimulatorViewport({
   const lastGeometryUuidRef = useRef<string>(geometry.uuid);
 
   const bakeTransformForOrca = (src: THREE.BufferGeometry, tr: IModelTransform) => {
+    src.computeBoundingBox();
+    const origMinY = src.boundingBox?.min.y ?? 0;
+
     const hasRot =
       Math.abs(tr.rotation[0]) > 1e-4 ||
       Math.abs(tr.rotation[1]) > 1e-4 ||
       Math.abs(tr.rotation[2]) > 1e-4;
     const hasScale = Math.abs(tr.scale - 1) > 1e-4;
     const baked = src.clone();
+
+    if (Math.abs(origMinY) > 1e-5) {
+      baked.translate(0, -origMinY, 0);
+    }
+
     if (hasRot || hasScale) {
       const mat = new THREE.Matrix4().compose(
         new THREE.Vector3(0, 0, 0),
@@ -276,13 +284,14 @@ export function PrintSimulatorViewport({
       );
       baked.applyMatrix4(mat);
     }
+
     baked.computeBoundingBox();
-    const minY = baked.boundingBox?.min.y ?? 0;
-    if (Math.abs(minY) > 1e-4) {
-      baked.translate(0, -minY, 0);
+    const postRotMinY = baked.boundingBox?.min.y ?? 0;
+    if (Math.abs(postRotMinY) > 1e-5) {
+      baked.translate(0, -postRotMinY, 0);
       baked.computeBoundingBox();
     }
-    return { bakedGeom: baked, minYOffset: minY };
+    return { bakedGeom: baked, minYOffset: postRotMinY };
   };
 
   const applyFlatTrisToMesh = (mesh: THREE.Mesh | null, flatTris: Float32Array) => {
@@ -311,9 +320,13 @@ export function PrintSimulatorViewport({
     setPaintStatusLabel('Đang chuẩn bị lưới C++ Paint...');
     const { bakedGeom, minYOffset } = bakeTransformForOrca(geometry, modelTransformRef.current);
     worldMinYOffsetRef.current = minYOffset;
+    if (modelRootGroupRef.current) {
+      const p = modelTransformRef.current.position;
+      modelRootGroupRef.current.position.set(p[0], p[1] - minYOffset, p[2]);
+    }
     if (worldSliceGroupRef.current) {
       const p = modelTransformRef.current.position;
-      worldSliceGroupRef.current.position.set(p[0], p[1] + minYOffset, p[2]);
+      worldSliceGroupRef.current.position.set(p[0], p[1], p[2]);
     }
 
     prepareModelForSupportPaint(bakedGeom)
@@ -1102,11 +1115,11 @@ export function PrintSimulatorViewport({
     parentGroup.add(footprintMesh);
     footprintMeshRef.current = footprintMesh;
 
-    // Đồng bộ ngay lập tức vị trí/xoay/tỉ lệ hiện tại
+    // Đồng bộ ngay lập tức vị trí/xoay/tỉ lệ hiện tại (bù độ cao sau xoay để đáy luôn chạm bàn Y = 0)
     if (modelRootGroupRef.current) {
       modelRootGroupRef.current.position.set(
         modelTransform.position[0],
-        modelTransform.position[1],
+        modelTransform.position[1] - worldMinYOffsetRef.current,
         modelTransform.position[2]
       );
       modelRootGroupRef.current.rotation.set(
@@ -1314,9 +1327,13 @@ export function PrintSimulatorViewport({
           });
 
           const sliceHost = worldSliceGroupRef.current || modelRootGroupRef.current!;
+          if (modelRootGroupRef.current) {
+            const p = modelTransformRef.current.position;
+            modelRootGroupRef.current.position.set(p[0], p[1] - minYOffset, p[2]);
+          }
           if (worldSliceGroupRef.current) {
             const p = modelTransformRef.current.position;
-            worldSliceGroupRef.current.position.set(p[0], p[1] + minYOffset, p[2]);
+            worldSliceGroupRef.current.position.set(p[0], p[1], p[2]);
           }
           const curViewMode = viewModeRef.current;
           const curShowSupport = showSupportRef.current;
@@ -1480,10 +1497,14 @@ export function PrintSimulatorViewport({
 
   // 2.6 Đồng bộ Transform khi người dùng tương tác với Bảng Điều Khiển Bàn In hoặc Kéo chuột
   useEffect(() => {
+    const { bakedGeom, minYOffset } = bakeTransformForOrca(geometry, modelTransform);
+    bakedGeom.dispose();
+    worldMinYOffsetRef.current = minYOffset;
+
     if (modelRootGroupRef.current) {
       modelRootGroupRef.current.position.set(
         modelTransform.position[0],
-        modelTransform.position[1],
+        modelTransform.position[1] - minYOffset,
         modelTransform.position[2]
       );
       modelRootGroupRef.current.rotation.set(
@@ -1500,11 +1521,11 @@ export function PrintSimulatorViewport({
     if (worldSliceGroupRef.current) {
       worldSliceGroupRef.current.position.set(
         modelTransform.position[0],
-        modelTransform.position[1] + worldMinYOffsetRef.current,
+        modelTransform.position[1],
         modelTransform.position[2]
       );
     }
-  }, [modelTransform]);
+  }, [geometry, modelTransform]);
 
   // 2.7 Đồng bộ Khóa An Toàn 360° + OrbitControls + TransformControls Gizmo (Chống xung đột hoàn toàn)
   useEffect(() => {

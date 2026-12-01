@@ -281,6 +281,7 @@ function buildWatertightGroupFromOrcaLayers(
   const packCell = (xs: number, ys: number) =>
     Math.round((xs + 512) * 0.5) * 2048 + Math.round((ys + 512) * 0.5);
 
+  let explicitRole6Count = 0;
   for (let li = 0; li < layerCount; li++) {
     const cellSet = new Set<number>();
     const p = layers[li].paths;
@@ -288,6 +289,7 @@ function buildWatertightGroupFromOrcaLayers(
       for (let k = 0; k < p.length; k += 8) {
         const role = (p[k + 3] | 0) & 15;
         if (role === 5 || role === 6) {
+          if (role === 6) explicitRole6Count++;
           cellSet.add(packCell((p[k] + p[k + 4]) * 0.5, (p[k + 1] + p[k + 5]) * 0.5));
         }
       }
@@ -296,14 +298,14 @@ function buildWatertightGroupFromOrcaLayers(
   }
 
   const hasSupportAbove = (li: number, xs: number, ys: number): boolean => {
-    const checkLayer = li + 2;
+    const checkLayer = li + 1;
     if (checkLayer >= layerCount) return false;
     const aboveSet = supportGridPerLayer[checkLayer];
     if (!aboveSet || aboveSet.size === 0) return false;
     const gxBase = Math.round((xs + 512) * 0.5);
     const gyBase = Math.round((ys + 512) * 0.5);
-    for (let dx = -1; dx <= 1; dx++) {
-      for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dy = -2; dy <= 2; dy++) {
         if (aboveSet.has((gxBase + dx) * 2048 + (gyBase + dy))) return true;
       }
     }
@@ -338,7 +340,10 @@ function buildWatertightGroupFromOrcaLayers(
 
       const x0 = p[k], y0 = p[k + 1], z0 = p[k + 2];
       const x1 = p[k + 4], y1 = p[k + 5], z1 = p[k + 6];
-      const isRoof = li >= 2 && !hasSupportAbove(li, (x0 + x1) * 0.5, (y0 + y1) * 0.5);
+      const isRoof =
+        explicitRole6Count > 0
+          ? role === 6
+          : li >= 3 && !hasSupportAbove(li, (x0 + x1) * 0.5, (y0 + y1) * 0.5);
 
       const tx0 = x0, ty0 = z0, tz0 = -y0;
       const tx1 = x1, ty1 = z1, tz1 = -y1;
@@ -362,6 +367,10 @@ function buildWatertightGroupFromOrcaLayers(
   const trunkIdx: number[] = [];
   const ifPos: number[] = [];
   const ifIdx: number[] = [];
+
+  const pushTri = (idxArr: number[], a: number, b: number, c: number) => {
+    idxArr.push(a, b, c);
+  };
 
   const pushQuad = (idxArr: number[], a: number, b: number, c: number, d: number) => {
     idxArr.push(a, b, c, a, c, d);
@@ -455,16 +464,156 @@ function buildWatertightGroupFromOrcaLayers(
     }
   };
 
+  const RING_SAMPLES = 24;
+  interface IStudioLoftRing {
+    id: number;
+    y: number;
+    cx: number;
+    cz: number;
+    rEq: number;
+    rMax: number;
+    ringX: Float32Array;
+    ringZ: Float32Array;
+    parents: number[];
+    children: number[];
+    vertOffset: number;
+  }
+
+  const resampleClosedStudioRing = (
+    poly: number[],
+    yVal: number,
+    outwardExpandMm: number,
+    nextId: number
+  ): IStudioLoftRing | null => {
+    let m = Math.floor(poly.length / 3);
+    if (m < 3) return null;
+    const endDist = Math.hypot(
+      poly[(m - 1) * 3] - poly[0],
+      poly[(m - 1) * 3 + 2] - poly[2]
+    );
+    if (endDist > 0.65) return null;
+    if (endDist < 0.05 && m >= 4) m -= 1;
+    if (m < 3) return null;
+
+    let signedArea2 = 0, cx = 0, cz = 0, perim = 0;
+    for (let i = 0; i < m; i++) {
+      const next = (i + 1) % m;
+      const x0 = poly[i * 3], z0 = poly[i * 3 + 2];
+      const x1 = poly[next * 3], z1 = poly[next * 3 + 2];
+      const cross = x0 * z1 - x1 * z0;
+      signedArea2 += cross;
+      cx += (x0 + x1) * cross;
+      cz += (z0 + z1) * cross;
+      perim += Math.hypot(x1 - x0, z1 - z0);
+    }
+    if (perim < 0.45) return null;
+    if (Math.abs(signedArea2) > 1e-4) {
+      cx /= 3 * signedArea2;
+      cz /= 3 * signedArea2;
+    } else {
+      cx = 0; cz = 0;
+      for (let i = 0; i < m; i++) {
+        cx += poly[i * 3];
+        cz += poly[i * 3 + 2];
+      }
+      cx /= m; cz /= m;
+    }
+
+    const isCCW = signedArea2 > 0;
+    const ordX = new Float32Array(m);
+    const ordZ = new Float32Array(m);
+    for (let i = 0; i < m; i++) {
+      const srcIdx = isCCW ? i : m - 1 - i;
+      ordX[i] = poly[srcIdx * 3];
+      ordZ[i] = poly[srcIdx * 3 + 2];
+    }
+
+    let bestStart = 0;
+    let bestAngDist = Infinity;
+    for (let i = 0; i < m; i++) {
+      const d = Math.abs(Math.atan2(ordZ[i] - cz, ordX[i] - cx));
+      if (d < bestAngDist) {
+        bestAngDist = d;
+        bestStart = i;
+      }
+    }
+
+    const rotX = new Float32Array(m + 1);
+    const rotZ = new Float32Array(m + 1);
+    const rotCum = new Float32Array(m + 1);
+    let accL = 0;
+    for (let i = 0; i <= m; i++) {
+      const idx = (bestStart + i) % m;
+      rotX[i] = ordX[idx];
+      rotZ[i] = ordZ[idx];
+      if (i > 0) accL += Math.hypot(rotX[i] - rotX[i - 1], rotZ[i] - rotZ[i - 1]);
+      rotCum[i] = accL;
+    }
+    if (accL < 0.45) return null;
+
+    const ringX = new Float32Array(RING_SAMPLES);
+    const ringZ = new Float32Array(RING_SAMPLES);
+    let rMax = 0;
+    let segCursor = 0;
+    for (let s = 0; s < RING_SAMPLES; s++) {
+      const targetL = (s / RING_SAMPLES) * accL;
+      while (segCursor < m - 1 && rotCum[segCursor + 1] < targetL) segCursor++;
+      const l0 = rotCum[segCursor];
+      const l1 = rotCum[segCursor + 1];
+      const t = l1 > l0 + 1e-6 ? (targetL - l0) / (l1 - l0) : 0;
+      const px = rotX[segCursor] + (rotX[segCursor + 1] - rotX[segCursor]) * t;
+      const pz = rotZ[segCursor] + (rotZ[segCursor + 1] - rotZ[segCursor]) * t;
+      const dx = px - cx, dz = pz - cz;
+      const dist = Math.hypot(dx, dz) || 1;
+      ringX[s] = px + (dx / dist) * outwardExpandMm;
+      ringZ[s] = pz + (dz / dist) * outwardExpandMm;
+      if (dist + outwardExpandMm > rMax) rMax = dist + outwardExpandMm;
+    }
+
+    const rEq = Math.max(0.32, Math.sqrt(Math.abs(signedArea2) * 0.5 / Math.PI) + outwardExpandMm);
+    return {
+      id: nextId,
+      y: yVal,
+      cx,
+      cz,
+      rEq,
+      rMax,
+      ringX,
+      ringZ,
+      parents: [],
+      children: [],
+      vertOffset: -1,
+    };
+  };
+
   const halfW = 0.21;
   const halfH = Math.max(0.08, layerHeightMm * 0.56);
+  const layerRingsMap = new Map<number, IStudioLoftRing[]>();
+  const fallbackTrunkPolys: number[][] = [];
+  let nextRingId = 0;
 
   for (const seg of segments) {
     const pts = seg.points;
     let curPoly: number[] = [];
     const flushPoly = () => {
       if (curPoly.length >= 6) {
-        if (seg.isInterface) extrudeRibbon(curPoly, ifPos, ifIdx, halfW * 0.96, halfH * 0.94);
-        else extrudeRibbon(curPoly, trunkPos, trunkIdx, halfW, halfH);
+        if (seg.isInterface) {
+          extrudeRibbon(curPoly, ifPos, ifIdx, halfW * 1.0, halfH * 0.95);
+        } else {
+          const yLayer = curPoly[1];
+          const ring = resampleClosedStudioRing(curPoly, yLayer, halfW * 0.85, nextRingId++);
+          if (ring) {
+            const yKey = Math.round(yLayer * 50);
+            let list = layerRingsMap.get(yKey);
+            if (!list) {
+              list = [];
+              layerRingsMap.set(yKey, list);
+            }
+            list.push(ring);
+          } else {
+            fallbackTrunkPolys.push(curPoly);
+          }
+        }
       }
       curPoly = [];
     };
@@ -487,6 +636,194 @@ function buildWatertightGroupFromOrcaLayers(
       }
     }
     flushPoly();
+  }
+
+  const sortedYKeys = Array.from(layerRingsMap.keys()).sort((a, b) => a - b);
+  if (sortedYKeys.length >= 2) {
+    const layersOfRings: IStudioLoftRing[][] = [];
+    const ringById = new Map<number, IStudioLoftRing>();
+
+    for (const yKey of sortedYKeys) {
+      const rawRings = layerRingsMap.get(yKey)!;
+      rawRings.sort((a, b) => b.rEq - a.rEq);
+      const outerRings: IStudioLoftRing[] = [];
+      for (const cand of rawRings) {
+        let insideOuter = false;
+        for (const outer of outerRings) {
+          const dCent = Math.hypot(cand.cx - outer.cx, cand.cz - outer.cz);
+          if (cand.rEq < outer.rEq * 0.92 && dCent + cand.rEq <= outer.rMax * 1.15) {
+            insideOuter = true;
+            break;
+          }
+        }
+        if (!insideOuter) {
+          outerRings.push(cand);
+          ringById.set(cand.id, cand);
+        }
+      }
+      if (outerRings.length > 0) layersOfRings.push(outerRings);
+    }
+
+    const maxVerticalStep = Math.max(0.85, layerHeightMm * 3.5);
+    for (let li = 0; li < layersOfRings.length - 1; li++) {
+      const lowerRings = layersOfRings[li];
+      const upperRings = layersOfRings[li + 1];
+      const dy = upperRings[0].y - lowerRings[0].y;
+      if (dy <= 0 || dy > maxVerticalStep) continue;
+
+      for (const up of upperRings) {
+        let bestLow: IStudioLoftRing | null = null;
+        let bestDist = Infinity;
+        for (const low of lowerRings) {
+          const d = Math.hypot(up.cx - low.cx, up.cz - low.cz);
+          const maxReach = Math.max(low.rMax + up.rMax, (low.rEq + up.rEq) * 1.25) + dy * 1.6 + 0.45;
+          if (d <= maxReach && d < bestDist) {
+            bestDist = d;
+            bestLow = low;
+          }
+        }
+        if (bestLow) {
+          bestLow.children.push(up.id);
+          up.parents.push(bestLow.id);
+        }
+      }
+
+      for (const low of lowerRings) {
+        if (low.children.length > 0) continue;
+        let bestUp: IStudioLoftRing | null = null;
+        let bestDist = Infinity;
+        for (const up of upperRings) {
+          const d = Math.hypot(up.cx - low.cx, up.cz - low.cz);
+          const maxReach = Math.max(low.rMax + up.rMax, (low.rEq + up.rEq) * 1.25) + dy * 1.6 + 0.45;
+          if (d <= maxReach && d < bestDist) {
+            bestDist = d;
+            bestUp = up;
+          }
+        }
+        if (bestUp) {
+          low.children.push(bestUp.id);
+          bestUp.parents.push(low.id);
+        }
+      }
+    }
+
+    for (let pass = 0; pass < 3; pass++) {
+      for (let li = 1; li < layersOfRings.length - 1; li++) {
+        for (const r of layersOfRings[li]) {
+          if (r.parents.length !== 1 || r.children.length !== 1) continue;
+          const p = ringById.get(r.parents[0]);
+          const c = ringById.get(r.children[0]);
+          if (!p || !c) continue;
+          for (let s = 0; s < RING_SAMPLES; s++) {
+            r.ringX[s] = r.ringX[s] * 0.62 + (p.ringX[s] + c.ringX[s]) * 0.19;
+            r.ringZ[s] = r.ringZ[s] * 0.62 + (p.ringZ[s] + c.ringZ[s]) * 0.19;
+          }
+          let sumX = 0, sumZ = 0;
+          for (let s = 0; s < RING_SAMPLES; s++) {
+            sumX += r.ringX[s];
+            sumZ += r.ringZ[s];
+          }
+          r.cx = sumX / RING_SAMPLES;
+          r.cz = sumZ / RING_SAMPLES;
+        }
+      }
+    }
+
+    const {
+      invScaleX,
+      invScaleY,
+      invScaleZ,
+      minLocalY,
+      centerLocalX,
+      centerLocalZ,
+    } = transformInfo;
+
+    for (const layerList of layersOfRings) {
+      for (const r of layerList) {
+        r.vertOffset = trunkPos.length / 3;
+        const yScene = minLocalY + (r.y <= 0.32 ? 0.04 : r.y) * invScaleY;
+        for (let s = 0; s < RING_SAMPLES; s++) {
+          trunkPos.push(
+            centerLocalX + r.ringX[s] * invScaleX,
+            yScene,
+            centerLocalZ + r.ringZ[s] * invScaleZ
+          );
+        }
+      }
+    }
+
+    const emitRingCap = (r: IStudioLoftRing, isTop: boolean) => {
+      const centerIdx = trunkPos.length / 3;
+      const yScene = minLocalY + (r.y <= 0.32 ? 0.04 : r.y) * invScaleY;
+      trunkPos.push(
+        centerLocalX + r.cx * invScaleX,
+        yScene,
+        centerLocalZ + r.cz * invScaleZ
+      );
+      for (let s = 0; s < RING_SAMPLES; s++) {
+        const sNext = (s + 1) % RING_SAMPLES;
+        const v0 = r.vertOffset + s;
+        const v1 = r.vertOffset + sNext;
+        if (isTop) pushTri(trunkIdx, centerIdx, v1, v0);
+        else pushTri(trunkIdx, centerIdx, v0, v1);
+      }
+    };
+
+    const stitchLoftPair = (low: IStudioLoftRing, up: IStudioLoftRing) => {
+      let bestShift = 0;
+      let bestCost = Infinity;
+      for (let sh = 0; sh < RING_SAMPLES; sh++) {
+        let cost = 0;
+        for (let s = 0; s < RING_SAMPLES; s += 3) {
+          const uIdx = (s + sh) % RING_SAMPLES;
+          const dx = (up.ringX[uIdx] - up.cx) - (low.ringX[s] - low.cx);
+          const dz = (up.ringZ[uIdx] - up.cz) - (low.ringZ[s] - low.cz);
+          cost += dx * dx + dz * dz;
+        }
+        if (cost < bestCost) {
+          bestCost = cost;
+          bestShift = sh;
+        }
+      }
+
+      for (let s = 0; s < RING_SAMPLES; s++) {
+        const sNext = (s + 1) % RING_SAMPLES;
+        const u0 = (s + bestShift) % RING_SAMPLES;
+        const u1 = (sNext + bestShift) % RING_SAMPLES;
+        pushQuad(
+          trunkIdx,
+          low.vertOffset + s,
+          up.vertOffset + u0,
+          up.vertOffset + u1,
+          low.vertOffset + sNext
+        );
+      }
+    };
+
+    for (const layerList of layersOfRings) {
+      for (const r of layerList) {
+        if (r.parents.length === 0) emitRingCap(r, false);
+        if (r.children.length === 0) {
+          emitRingCap(r, true);
+        } else if (r.children.length === 1) {
+          const child = ringById.get(r.children[0]);
+          if (child) {
+            stitchLoftPair(r, child);
+            if (child.parents.length > 1) emitRingCap(child, false);
+          }
+        } else {
+          emitRingCap(r, true);
+          for (const cid of r.children) {
+            const child = ringById.get(cid);
+            if (child) stitchLoftPair(r, child);
+          }
+        }
+      }
+    }
+  }
+
+  for (const poly of fallbackTrunkPolys) {
+    extrudeRibbon(poly, trunkPos, trunkIdx, halfW, halfH);
   }
 
   if (trunkPos.length > 0) {
@@ -600,6 +937,9 @@ export class SupportBuilder {
         if (!stlData) return new THREE.Group();
 
       const layerHeightMm = 0.2;
+      const reqBranchDiam = req.branchDiameterMm ?? 2.2;
+      const maxTrunkDiam = Number(Math.min(10.0, Math.max(5.8, reqBranchDiam * 2.65)).toFixed(2));
+      const organicBranchDiam = Number(Math.max(2.0, reqBranchDiam).toFixed(2));
       const kernelParams = {
         auto_center: false,
         layer_height: layerHeightMm,
@@ -611,20 +951,27 @@ export class SupportBuilder {
         enable_support: true,
         support_auto: true,
         support_style: req.type === 'tree' ? 'tree' : 'grid',
-        tree_style: 'organic',
         independent_support_layer_height: false,
+        support_remove_small_overhang: true,
+        bridge_no_support: false,
         support_threshold_angle: Math.max(15, Math.min(60, req.overhangThresholdDeg ?? 32)),
         support_top_z_distance: 0.2,
         support_bottom_z_distance: 0.2,
-        support_xy_distance: 0.35,
+        support_xy_distance: 0.4,
         support_interface_top_layers: req.interfaceLayers ?? 2,
+        support_interface_spacing: 0.25,
         support_on_build_plate_only: true,
-        tree_support_branch_diameter: req.branchDiameterMm ?? 2.2,
-        tree_support_branch_diameter_organic: req.branchDiameterMm ?? 2.2,
-        tree_support_tip_diameter: 0.8,
-        tree_support_branch_angle: 40,
-        tree_support_branch_angle_organic: 40,
-        tree_support_branch_distance_organic: stlData.mmHeight > 90 ? 3.2 : 2.2,
+        tree_support_auto_brim: true,
+        tree_support_brim_width: 3.5,
+        tree_support_branch_diameter: maxTrunkDiam,
+        tree_support_branch_diameter_organic: organicBranchDiam,
+        tree_support_tip_diameter: 0.85,
+        tree_support_branch_angle: 42,
+        tree_support_branch_angle_organic: 42,
+        tree_support_branch_distance: 1.0,
+        tree_support_branch_distance_organic: 1.0,
+        tree_support_branch_diameter_angle: 6,
+        tree_support_top_rate: 30,
         tree_support_wall_count: 1,
         keep_stages: false,
         gcode_role_tags: false,

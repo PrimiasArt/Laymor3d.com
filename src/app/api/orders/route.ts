@@ -1,28 +1,35 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { orderRepository } from '@/backend/repositories/OrderRepository';
-import { userRepository } from '@/backend/repositories/UserRepository';
+import { shopService } from '@/backend/services/shop/ShopService';
 import { userWalletService } from '@/backend/services/wallet/UserWalletService';
 import { OrderFulfillmentStatus } from '@/backend/domain/order';
+import { resolveRequestActiveUser } from '@/backend/services/auth/sessionGuard';
 
 export async function GET(req: NextRequest) {
   try {
+    await orderRepository.ensureHydrated();
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');
     const myOrdersOnly = searchParams.get('myOrders') === 'true';
 
-    const activeUser = userRepository.getActiveUser();
+    const { user: activeUser } = await resolveRequestActiveUser(req);
+    const isStaffOrAdmin =
+      activeUser.role === 'admin' || activeUser.role === 'staff' || activeUser.role === 'mod';
 
     if (id) {
       const order = orderRepository.getOrderById(id);
       if (!order) {
         return NextResponse.json({ error: 'Không tìm thấy đơn hàng' }, { status: 404 });
       }
+      if (!isStaffOrAdmin && order.userId !== activeUser.id) {
+        return NextResponse.json(
+          { error: 'Bạn không có quyền xem đơn hàng của tài khoản khác.' },
+          { status: 403 }
+        );
+      }
       return NextResponse.json({ order });
     }
 
-    // Nếu người dùng thông thường hoặc truyền myOrders=true thì chỉ lấy đơn của user đó
-    const isStaffOrAdmin = activeUser.role === 'admin' || activeUser.role === 'staff' || activeUser.role === 'mod';
-    
     let orders = orderRepository.getAllOrders();
     if (myOrdersOnly || !isStaffOrAdmin) {
       orders = orderRepository.getOrdersByUser(activeUser.id);
@@ -45,9 +52,10 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    await Promise.all([orderRepository.ensureHydrated(), shopService.ensureHydrated()]);
     const body = await req.json();
     const { action, orderId, status, printerName, printerId, progressPercent } = body;
-    const activeUser = userRepository.getActiveUser();
+    const { user: activeUser } = await resolveRequestActiveUser(req);
 
     // ==========================================
     // CÁC HÀNH ĐỘNG DÀNH CHO KHÁCH HÀNG (HỦY ĐƠN, BẢO HÀNH, REVIEW)
@@ -72,15 +80,23 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: cancelRes.message }, { status: 400 });
       }
 
+      // Hoàn lại số lượng tồn kho vật tư (nhựa in / phụ kiện) vào Shop Catalog
+      shopService.restoreOrderStock(order.items || []);
+
+      const refundTargetUserId = order.userId || activeUser.id;
       if (cancelRes.refundedAmount > 0) {
-        userWalletService.deposit(cancelRes.refundedAmount, `Hoàn 100% tiền hủy đơn hàng #${orderId}`);
+        userWalletService.deposit(
+          cancelRes.refundedAmount,
+          `Hoàn 100% tiền hủy đơn hàng #${orderId}`,
+          refundTargetUserId
+        );
       }
 
       return NextResponse.json({
         success: true,
         message: cancelRes.message,
         refundedAmount: cancelRes.refundedAmount,
-        newBalanceVnd: userWalletService.getBalance(),
+        newBalanceVnd: userWalletService.getBalance(activeUser.id),
       });
     }
 
@@ -114,6 +130,14 @@ export async function POST(req: NextRequest) {
     if (action === 'review_order') {
       if (!orderId || body.rating === undefined) {
         return NextResponse.json({ error: 'Thiếu mã đơn hàng hoặc số sao đánh giá' }, { status: 400 });
+      }
+
+      const order = orderRepository.getOrderById(orderId);
+      if (!order) {
+        return NextResponse.json({ error: 'Không tìm thấy đơn hàng' }, { status: 404 });
+      }
+      if (order.userId !== activeUser.id && activeUser.role !== 'admin') {
+        return NextResponse.json({ error: 'Bạn chỉ có thể đánh giá đơn hàng của chính mình' }, { status: 403 });
       }
 
       const revRes = orderRepository.reviewOrder(orderId, Number(body.rating), body.reviewText);
@@ -194,3 +218,4 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: err.message || 'Lỗi máy chủ' }, { status: 500 });
   }
 }
+

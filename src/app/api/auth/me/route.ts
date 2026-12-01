@@ -1,34 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { userRepository } from '@/backend/repositories/UserRepository';
+import { userRepository, sanitizeUserForClient } from '@/backend/repositories/UserRepository';
 import { ROLE_PERMISSIONS, UserRole } from '@/backend/domain/user';
 import {
-  SESSION_COOKIE_NAME,
-  SSO_TOKEN_COOKIE_NAME,
-  verifySignedSsoToken,
   attachSsoCookies,
   clearSsoCookies,
+  resolveRequestUser,
+  isModerationAdmin,
 } from '@/backend/services/auth/sessionGuard';
 
 export async function GET(req: NextRequest) {
-  await userRepository.ensureHydrated();
-
-  const cookieUid = req.cookies.get(SESSION_COOKIE_NAME)?.value || '';
-  const ssoToken = req.cookies.get(SSO_TOKEN_COOKIE_NAME)?.value || '';
-  const headerUid = req.headers.get('x-laymor-uid') || '';
-  const targetUid = cookieUid || headerUid;
-
-  let user = targetUid ? userRepository.getAuthenticatedUser(targetUid) : null;
-
-  // Khôi phục từ SSO Token ký HMAC nếu tiến trình Serverless lạnh vừa khởi động lại
-  if (!user && ssoToken) {
-    const verifiedSnapshot = verifySignedSsoToken(ssoToken);
-    if (verifiedSnapshot && (!targetUid || verifiedSnapshot.id === targetUid)) {
-      user = userRepository.upsertVerifiedSessionUser(verifiedSnapshot);
-    }
-  }
+  const { user } = await resolveRequestUser(req);
 
   const permissions = user ? ROLE_PERMISSIONS[user.role] : ROLE_PERMISSIONS.user;
-  const allUsers = userRepository.getAllUsers();
+  const allUsers = isModerationAdmin(user)
+    ? userRepository.getAllUsers()
+    : user
+      ? [sanitizeUserForClient(user)]
+      : [];
 
   const res = NextResponse.json({
     success: true,
@@ -80,16 +68,17 @@ export async function POST(req: NextRequest) {
         success: true,
         user: loggedInUser,
         permissions: ROLE_PERMISSIONS[loggedInUser.role],
-        allUsers: userRepository.getAllUsers(),
+        allUsers: isModerationAdmin(loggedInUser)
+          ? userRepository.getAllUsers()
+          : [loggedInUser],
         message: `Đăng nhập thành công: ${loggedInUser.name} (${loggedInUser.username})`,
       });
       attachSsoCookies(res, loggedInUser);
       return res;
     }
 
-    // 2. Đăng xuất tài khoản (xóa sạch phiên SSO trên cả / và /3dsim)
+    // 2. Đăng xuất tài khoản (xóa sạch phiên SSO trên cả / và /3dsim, không đụng phiên người khác)
     if (action === 'logout') {
-      userRepository.logout();
       const res = NextResponse.json({
         success: true,
         user: null,
@@ -100,23 +89,135 @@ export async function POST(req: NextRequest) {
       return res;
     }
 
-    // 3. Đổi role của user (dành cho Admin)
+    // 3. Tự đăng ký tài khoản khách hàng (cố định role='user', số dư khởi tạo 0đ)
+    if (action === 'register') {
+      if (!username && !email) {
+        return NextResponse.json(
+          { error: 'Vui lòng nhập ID đăng nhập (Username) hoặc Email!' },
+          { status: 400 }
+        );
+      }
+      if (!password || String(password).length < 6) {
+        return NextResponse.json(
+          { error: 'Mật khẩu tối thiểu 6 ký tự.' },
+          { status: 400 }
+        );
+      }
+      const cleanUname = (username || email?.split('@')[0] || '').trim();
+      if (userRepository.getUserByUsername(cleanUname)) {
+        return NextResponse.json(
+          { error: `ID đăng nhập "${cleanUname}" đã tồn tại trong hệ thống!` },
+          { status: 400 }
+        );
+      }
+
+      const registeredUser = userRepository.createUser(
+        name || cleanUname || 'Thành Viên LAYMOR',
+        email || `${cleanUname}@laymor3d.com`,
+        'user',
+        avatar,
+        {
+          username: cleanUname,
+          password,
+          phone: phone || '',
+          walletBalanceVnd: 0,
+        }
+      );
+
+      const res = NextResponse.json({
+        success: true,
+        user: registeredUser,
+        allUsers: [registeredUser],
+        permissions: ROLE_PERMISSIONS.user,
+        message: `Đăng ký tài khoản "${registeredUser.username}" thành công!`,
+      });
+      attachSsoCookies(res, registeredUser);
+      return res;
+    }
+
+    // Xác thực phiên người gọi cho các thao tác quản trị hoặc tự cập nhật hồ sơ
+    const { user: caller } = await resolveRequestUser(req);
+    const callerIsAdmin = isModerationAdmin(caller);
+
+    // 4. Cập nhật thông tin người dùng (Admin hoặc chính chủ tự cập nhật hồ sơ cá nhân)
+    if (action === 'update_user') {
+      if (!userId) {
+        return NextResponse.json({ error: 'userId là bắt buộc' }, { status: 400 });
+      }
+      const isSelfUpdate = Boolean(caller && caller.id === userId);
+      if (!callerIsAdmin && !isSelfUpdate) {
+        return NextResponse.json(
+          { error: 'Bạn không có quyền chỉnh sửa tài khoản này.' },
+          { status: 403 }
+        );
+      }
+
+      const safePatch = callerIsAdmin
+        ? {
+            name: body.name,
+            username: body.username,
+            password: body.password,
+            email: body.email,
+            phone: body.phone,
+            role: body.role,
+            status: body.status,
+            allowedModules: body.allowedModules,
+            allowedFeatures: body.allowedFeatures,
+          }
+        : {
+            name: body.name,
+            email: body.email,
+            phone: body.phone,
+            ...(body.password ? { password: body.password } : {}),
+          };
+
+      const updated = userRepository.updateUser(userId, safePatch);
+      if (!updated) {
+        return NextResponse.json({ error: 'Không tìm thấy người dùng' }, { status: 404 });
+      }
+
+      const res = NextResponse.json({
+        success: true,
+        user: updated,
+        allUsers: callerIsAdmin ? userRepository.getAllUsers() : [updated],
+        message: `Đã cập nhật thông tin cho ${updated.name}`,
+      });
+      if (caller && caller.id === updated.id) {
+        attachSsoCookies(res, updated);
+      }
+      return res;
+    }
+
+    // Mọi thao tác quản trị bên dưới bắt buộc quyền Admin / Mod
+    if (!callerIsAdmin) {
+      return NextResponse.json(
+        { error: 'Truy cập bị từ chối: Yêu cầu quyền Quản trị viên (Admin/Mod).' },
+        { status: 403 }
+      );
+    }
+
+    // 5. Đổi role của user (dành cho Admin)
     if (action === 'switch_role') {
       if (!userId) {
         return NextResponse.json({ error: 'Thiếu userId cần cập nhật vai trò' }, { status: 400 });
       }
       userRepository.updateRole(userId, role as UserRole);
       const updated = userRepository.getUserById(userId);
-      return NextResponse.json({
+      const safeUpdated = updated ? sanitizeUserForClient(updated) : undefined;
+      const res = NextResponse.json({
         success: true,
-        user: updated,
+        user: safeUpdated,
         allUsers: userRepository.getAllUsers(),
         message: `Đã cập nhật vai trò sang: ${String(role).toUpperCase()}`,
       });
+      if (safeUpdated && caller && caller.id === safeUpdated.id) {
+        attachSsoCookies(res, safeUpdated);
+      }
+      return res;
     }
 
-    // 4. Tạo tài khoản mới từ Admin (kèm ID đăng nhập, mật khẩu, phân vùng hiển thị & quyền chức năng)
-    if (action === 'create_user' || action === 'register') {
+    // 6. Tạo tài khoản mới từ Admin (kèm ID đăng nhập, mật khẩu, phân vùng hiển thị & quyền chức năng)
+    if (action === 'create_user') {
       if (!username && !email) {
         return NextResponse.json(
           { error: 'Vui lòng nhập ID đăng nhập (Username) cho tài khoản mới!' },
@@ -155,7 +256,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 5. Cập nhật phân quyền Vùng Hiển Thị (allowedModules) & Chức Năng Sử Dụng (allowedFeatures) cho 1 User
+    // 7. Cập nhật phân quyền Vùng Hiển Thị (allowedModules) & Chức Năng Sử Dụng (allowedFeatures)
     if (action === 'update_user_permissions') {
       if (!userId) {
         return NextResponse.json({ error: 'userId là bắt buộc' }, { status: 400 });
@@ -177,16 +278,26 @@ export async function POST(req: NextRequest) {
         ...(role ? { role } : {}),
       });
 
-      return NextResponse.json({
+      const res = NextResponse.json({
         success: true,
         user: updated,
         allUsers: userRepository.getAllUsers(),
         message: `Đã lưu cấu hình vùng hiển thị & quyền chức năng cho tài khoản ${updated?.username}!`,
       });
+      if (updated && caller && caller.id === updated.id) {
+        attachSsoCookies(res, updated);
+      }
+      return res;
     }
 
-    // 6. Nạp / điều chỉnh số dư ví từ Admin
+    // 8. Nạp / điều chỉnh số dư ví từ Admin (chỉ Admin tối cao)
     if (action === 'adjust_balance') {
+      if (caller?.role !== 'admin') {
+        return NextResponse.json(
+          { error: 'Chỉ Quản trị viên tối cao (Admin) mới được điều chỉnh số dư ví.' },
+          { status: 403 }
+        );
+      }
       if (!userId) {
         return NextResponse.json({ error: 'userId là bắt buộc' }, { status: 400 });
       }
@@ -210,7 +321,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 7. Khóa / Mở khóa tài khoản (Toggle Status)
+    // 9. Khóa / Mở khóa tài khoản (Toggle Status)
     if (action === 'toggle_status') {
       if (!userId) {
         return NextResponse.json({ error: 'userId là bắt buộc' }, { status: 400 });
@@ -227,34 +338,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 8. Cập nhật thông tin người dùng
-    if (action === 'update_user') {
-      if (!userId) {
-        return NextResponse.json({ error: 'userId là bắt buộc' }, { status: 400 });
-      }
-      const updated = userRepository.updateUser(userId, {
-        name: body.name,
-        username: body.username,
-        password: body.password,
-        email: body.email,
-        phone: body.phone,
-        role: body.role,
-        status: body.status,
-        allowedModules: body.allowedModules,
-        allowedFeatures: body.allowedFeatures,
-      });
-      if (!updated) {
-        return NextResponse.json({ error: 'Không tìm thấy người dùng' }, { status: 404 });
-      }
-      return NextResponse.json({
-        success: true,
-        user: updated,
-        allUsers: userRepository.getAllUsers(),
-        message: `Đã cập nhật thông tin cho ${updated.name}`,
-      });
-    }
-
-    // 9. Xóa tài khoản
+    // 10. Xóa tài khoản
     if (action === 'delete_user') {
       if (!userId) {
         return NextResponse.json({ error: 'userId là bắt buộc' }, { status: 400 });
@@ -275,3 +359,4 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }
+

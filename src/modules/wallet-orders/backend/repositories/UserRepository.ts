@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import {
   IUser,
   UserRole,
@@ -10,12 +11,49 @@ import {
 import { SystemModuleKey, DEFAULT_MODULE_PERMISSIONS } from '@/backend/domain/config';
 import { IPaymentTransaction } from '@/backend/domain/payment';
 import { supabaseCloudService } from '@/backend/db/supabaseClient';
+import { executeNeonQuery, isNeonConfigured } from '@/backend/services/neon/neonClient';
+
+const SCRYPT_PREFIX = 'scrypt$';
+
+export function hashPasswordScrypt(plain: string): string {
+  if (!plain) return '';
+  if (plain.startsWith(SCRYPT_PREFIX)) return plain;
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(plain, salt, 32).toString('hex');
+  return `${SCRYPT_PREFIX}${salt}$${derived}`;
+}
+
+export function verifyPasswordScrypt(plain: string, stored?: string): boolean {
+  if (!stored) return false;
+  if (stored.startsWith(SCRYPT_PREFIX)) {
+    const parts = stored.split('$');
+    if (parts.length !== 3) return false;
+    const [, salt, expectedHex] = parts;
+    const actual = crypto.scryptSync(plain || '', salt, 32);
+    const expected = Buffer.from(expectedHex, 'hex');
+    if (actual.length !== expected.length) return false;
+    return crypto.timingSafeEqual(actual, expected);
+  }
+  const a = Buffer.from(plain || '', 'utf8');
+  const b = Buffer.from(stored, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+export function sanitizeUserForClient(user: IUser): IUser {
+  const { password: _omitted, ...safe } = user;
+  return safe;
+}
 
 class UserRepository {
-  private users: IUser[] = [...INITIAL_USERS];
-  private activeUserId: string = ''; // Mặc định chưa đăng nhập (Guest) cho đến khi đăng nhập bằng tài khoản
+  private users: IUser[] = INITIAL_USERS.map((u) => ({
+    ...u,
+    password: u.password ? hashPasswordScrypt(u.password) : undefined,
+  }));
+  private activeUserId: string = '';
   private hydratedFromCloud = false;
   private hydrationPromise: Promise<void> | null = null;
+  private neonTableReady = false;
   private transactions: IPaymentTransaction[] = [
     {
       id: 'tx-init-1',
@@ -43,22 +81,50 @@ class UserRepository {
 
   constructor() {
     this.ensureMasterAdmin();
-    this.hydrateFromSupabase();
+    this.hydrateFromCloudStore();
+  }
+
+  private async ensureNeonTables(): Promise<void> {
+    if (this.neonTableReady || !isNeonConfigured()) return;
+    await executeNeonQuery(
+      `CREATE TABLE IF NOT EXISTS laymor_users_store (
+        id VARCHAR(64) PRIMARY KEY,
+        payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );`
+    );
+    await executeNeonQuery(
+      `CREATE TABLE IF NOT EXISTS wallet_transactions (
+        id VARCHAR(64) PRIMARY KEY,
+        user_id VARCHAR(64) NOT NULL,
+        type VARCHAR(30) NOT NULL,
+        amount_vnd NUMERIC(15, 2) NOT NULL,
+        balance_after_vnd NUMERIC(15, 2) NOT NULL,
+        description TEXT,
+        reference_code VARCHAR(100),
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );`
+    );
+    this.neonTableReady = true;
   }
 
   private ensureMasterAdmin() {
-    const masterTemplate = INITIAL_USERS[0];
+    const masterTemplate = INITIAL_USERS.find((u) => u.id === MASTER_ADMIN_CREDENTIALS.id) || INITIAL_USERS[0];
+    const hashedMasterPassword = hashPasswordScrypt(MASTER_ADMIN_CREDENTIALS.password);
     const existingIdx = this.users.findIndex(
       (u) => u.id === MASTER_ADMIN_CREDENTIALS.id || u.username === MASTER_ADMIN_CREDENTIALS.username
     );
     if (existingIdx === -1) {
-      this.users.unshift({ ...masterTemplate });
+      this.users.unshift({
+        ...masterTemplate,
+        password: hashedMasterPassword,
+      });
     } else {
       this.users[existingIdx] = {
         ...this.users[existingIdx],
         id: MASTER_ADMIN_CREDENTIALS.id,
         username: MASTER_ADMIN_CREDENTIALS.username,
-        password: MASTER_ADMIN_CREDENTIALS.password,
+        password: hashedMasterPassword,
         role: 'admin',
         status: 'active',
         allowedModules: { ...masterTemplate.allowedModules },
@@ -66,7 +132,6 @@ class UserRepository {
       };
     }
 
-    // Đảm bảo 3 tài khoản AI Trainer mặc định luôn tồn tại ngay cả khi nạp snapshot cũ
     for (const trainer of AI_TRAINER_ACCOUNTS) {
       const hasTrainer = this.users.some(
         (u) => u.id === trainer.id || u.username === trainer.username
@@ -74,16 +139,19 @@ class UserRepository {
       if (!hasTrainer) {
         this.users.push({
           ...trainer,
+          password: trainer.password ? hashPasswordScrypt(trainer.password) : undefined,
           allowedModules: trainer.allowedModules ? { ...trainer.allowedModules } : undefined,
           allowedFeatures: trainer.allowedFeatures ? { ...trainer.allowedFeatures } : undefined,
         });
       }
     }
 
-    // Đảm bảo tất cả user đều có username, allowedModules và allowedFeatures hợp lệ
     for (const u of this.users) {
       if (!u.username) {
         u.username = u.email ? u.email.split('@')[0] : u.id;
+      }
+      if (u.password && !u.password.startsWith(SCRYPT_PREFIX)) {
+        u.password = hashPasswordScrypt(u.password);
       }
       if (!u.allowedFeatures) {
         u.allowedFeatures = {
@@ -100,12 +168,35 @@ class UserRepository {
     }
   }
 
-  private hydrateFromSupabase() {
+  private hydrateFromCloudStore() {
     if (this.hydratedFromCloud) return;
     this.hydratedFromCloud = true;
-    this.hydrationPromise = supabaseCloudService
-      .loadKvState<{ users?: IUser[]; transactions?: IPaymentTransaction[] }>('laymor_users_state')
-      .then((saved) => {
+    this.hydrationPromise = (async () => {
+      if (isNeonConfigured()) {
+        try {
+          await this.ensureNeonTables();
+          const res = await executeNeonQuery<{ payload: any }>(
+            `SELECT payload FROM laymor_users_store WHERE id = 'primary' LIMIT 1;`
+          );
+          const saved = res.data?.[0]?.payload;
+          if (saved?.users && Array.isArray(saved.users) && saved.users.length > 0) {
+            this.users = saved.users;
+            this.ensureMasterAdmin();
+          }
+          if (saved?.transactions && Array.isArray(saved.transactions) && saved.transactions.length > 0) {
+            this.transactions = saved.transactions;
+          }
+          if (saved?.users?.length) return;
+        } catch {
+          // Fallback to Supabase KV if Neon query fails
+        }
+      }
+
+      try {
+        const saved = await supabaseCloudService.loadKvState<{
+          users?: IUser[];
+          transactions?: IPaymentTransaction[];
+        }>('laymor_users_state');
         if (saved?.users && Array.isArray(saved.users) && saved.users.length > 0) {
           this.users = saved.users;
           this.ensureMasterAdmin();
@@ -113,16 +204,15 @@ class UserRepository {
         if (saved?.transactions && Array.isArray(saved.transactions) && saved.transactions.length > 0) {
           this.transactions = saved.transactions;
         }
-      })
-      .catch(() => {});
+      } catch {
+        // Ignore offline hydration error
+      }
+    })();
   }
 
-  /**
-   * Đảm bảo danh sách người dùng từ Supabase Cloud đã được nạp trên các tiến trình Serverless lạnh (Vercel)
-   */
   public async ensureHydrated(): Promise<void> {
     if (!this.hydratedFromCloud) {
-      this.hydrateFromSupabase();
+      this.hydrateFromCloudStore();
     }
     if (!this.hydrationPromise) return;
     await Promise.race([
@@ -131,9 +221,6 @@ class UserRepository {
     ]);
   }
 
-  /**
-   * Khôi phục bản ghi phiên người dùng đã được xác thực chữ ký HMAC (tránh mất phiên giữa các Serverless Lambda độc lập)
-   */
   public upsertVerifiedSessionUser(snapshot: IUser): IUser {
     this.ensureMasterAdmin();
     const existing = this.getUserById(snapshot.id) || this.getUserByUsername(snapshot.username);
@@ -148,14 +235,48 @@ class UserRepository {
     return this.getUserById(snapshot.id) || snapshot;
   }
 
-  private persistUsersToSupabase(targetUser?: IUser) {
+  private persistUsersToCloud(targetUser?: IUser, latestTx?: IPaymentTransaction) {
     this.ensureMasterAdmin();
-    supabaseCloudService
-      .saveKvState('laymor_users_state', {
-        users: this.users,
-        transactions: this.transactions,
-      })
-      .catch(() => {});
+    const stateSnapshot = {
+      users: this.users,
+      transactions: this.transactions,
+    };
+
+    if (isNeonConfigured()) {
+      (async () => {
+        try {
+          await this.ensureNeonTables();
+          await executeNeonQuery(
+            `INSERT INTO laymor_users_store (id, payload, updated_at)
+             VALUES ('primary', $1::jsonb, CURRENT_TIMESTAMP)
+             ON CONFLICT (id) DO UPDATE SET payload = EXCLUDED.payload, updated_at = CURRENT_TIMESTAMP;`,
+            [JSON.stringify(stateSnapshot)]
+          );
+          if (latestTx) {
+            const owner = this.getUserById(latestTx.userId);
+            await executeNeonQuery(
+              `INSERT INTO wallet_transactions (id, user_id, type, amount_vnd, balance_after_vnd, description, reference_code, created_at)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+               ON CONFLICT (id) DO NOTHING;`,
+              [
+                latestTx.id,
+                latestTx.userId,
+                latestTx.type,
+                Number(latestTx.amountVnd || 0),
+                Number(owner?.walletBalanceVnd || 0),
+                latestTx.description || '',
+                latestTx.transferContent || '',
+                latestTx.createdAt,
+              ]
+            );
+          }
+        } catch {
+          // Ignore async Neon persistence failure
+        }
+      })();
+    }
+
+    supabaseCloudService.saveKvState('laymor_users_state', stateSnapshot).catch(() => {});
 
     if (targetUser) {
       supabaseCloudService
@@ -174,9 +295,9 @@ class UserRepository {
     }
   }
 
-  getAllUsers(): IUser[] {
+  getAllUsers(sanitize = true): IUser[] {
     this.ensureMasterAdmin();
-    return this.users;
+    return sanitize ? this.users.map(sanitizeUserForClient) : this.users;
   }
 
   getUserById(id: string): IUser | undefined {
@@ -195,11 +316,16 @@ class UserRepository {
     return user;
   }
 
+  getDefaultCustomer(): IUser {
+    this.ensureMasterAdmin();
+    const fallbackCustomer = this.users.find((u) => u.role === 'user' && u.status === 'active');
+    return fallbackCustomer || this.users[this.users.length - 1] || INITIAL_USERS[INITIAL_USERS.length - 1];
+  }
+
   getActiveUser(cookieUid?: string): IUser {
     const authUser = this.getAuthenticatedUser(cookieUid);
     if (authUser) return authUser;
-    const fallbackCustomer = this.users.find((u) => u.role === 'user' && u.status === 'active');
-    return fallbackCustomer || this.users[this.users.length - 1] || INITIAL_USERS[INITIAL_USERS.length - 1];
+    return this.getDefaultCustomer();
   }
 
   authenticate(identifier: string, password: string): { user?: IUser; error?: string } {
@@ -208,17 +334,14 @@ class UserRepository {
     const cleanLower = cleanId.toLowerCase();
     const rawPass = password || '';
 
-    // 1. Hardcoded Master Admin check (ID: hlcai_admin / Pass: hlcai_2026.!@#)
     if (
       cleanLower === MASTER_ADMIN_CREDENTIALS.username.toLowerCase() &&
       rawPass === MASTER_ADMIN_CREDENTIALS.password
     ) {
       const adminUser = this.getUserById(MASTER_ADMIN_CREDENTIALS.id)!;
-      this.activeUserId = adminUser.id;
-      return { user: adminUser };
+      return { user: sanitizeUserForClient(adminUser) };
     }
 
-    // 2. Check all registered accounts by username, id, or email
     const found = this.users.find(
       (u) =>
         (u.username && u.username.toLowerCase() === cleanLower) ||
@@ -234,12 +357,11 @@ class UserRepository {
       return { error: 'Tài khoản này đang bị tạm khóa bởi Quản trị viên.' };
     }
 
-    if (found.password !== rawPass) {
+    if (!verifyPasswordScrypt(rawPass, found.password)) {
       return { error: 'Mật khẩu không chính xác. Vui lòng kiểm tra lại!' };
     }
 
-    this.activeUserId = found.id;
-    return { user: found };
+    return { user: sanitizeUserForClient(found) };
   }
 
   logout(): void {
@@ -248,18 +370,14 @@ class UserRepository {
 
   switchActiveUser(id: string): IUser | undefined {
     const user = this.getUserById(id);
-    if (user) {
-      this.activeUserId = user.id;
-      return user;
-    }
-    return undefined;
+    return user ? sanitizeUserForClient(user) : undefined;
   }
 
   updateBalance(id: string, deltaVnd: number): number {
     const user = this.getUserById(id);
     if (!user) return 0;
     user.walletBalanceVnd = Math.max(0, user.walletBalanceVnd + deltaVnd);
-    this.persistUsersToSupabase(user);
+    this.persistUsersToCloud(user);
     return user.walletBalanceVnd;
   }
 
@@ -267,7 +385,7 @@ class UserRepository {
     const user = this.getUserById(id);
     if (!user) return 0;
     user.sellerPendingBalanceVnd = Math.max(0, (user.sellerPendingBalanceVnd || 0) + deltaVnd);
-    this.persistUsersToSupabase(user);
+    this.persistUsersToCloud(user);
     return user.sellerPendingBalanceVnd;
   }
 
@@ -279,8 +397,44 @@ class UserRepository {
       updatedAt: new Date().toISOString(),
     };
     this.transactions.unshift(newTx);
-    this.persistUsersToSupabase();
+    this.persistUsersToCloud(undefined, newTx);
     return newTx;
+  }
+
+  completeTransaction(
+    txId: string,
+    externalRef?: string
+  ): { ok: boolean; alreadyCompleted?: boolean; tx?: IPaymentTransaction; newBalanceVnd?: number } {
+    const tx = this.transactions.find((t) => t.id === txId);
+    if (!tx) return { ok: false };
+    if (tx.status === 'completed') {
+      const owner = this.getUserById(tx.userId);
+      return { ok: true, alreadyCompleted: true, tx, newBalanceVnd: owner?.walletBalanceVnd ?? 0 };
+    }
+    tx.status = 'completed';
+    tx.updatedAt = new Date().toISOString();
+    if (externalRef) {
+      tx.description = `${tx.description} [Mã GD: ${externalRef}]`;
+    }
+    const newBal = this.updateBalance(tx.userId, tx.amountVnd);
+    this.persistUsersToCloud(this.getUserById(tx.userId), tx);
+    return { ok: true, alreadyCompleted: false, tx, newBalanceVnd: newBal };
+  }
+
+  findPendingDepositByTransferContent(content: string): IPaymentTransaction | undefined {
+    const upper = (content || '').toUpperCase();
+    return this.transactions.find(
+      (t) =>
+        t.type === 'deposit' &&
+        t.status === 'pending' &&
+        Boolean(t.transferContent && upper.includes(t.transferContent.toUpperCase()))
+    );
+  }
+
+  hasProcessedExternalReference(refCode: string): boolean {
+    if (!refCode) return false;
+    const tag = `[Mã GD: ${refCode}]`;
+    return this.transactions.some((t) => t.status === 'completed' && (t.description || '').includes(tag));
   }
 
   getTransactionsByUser(userId: string): IPaymentTransaction[] {
@@ -289,39 +443,42 @@ class UserRepository {
 
   updateRole(id: string, newRole: UserRole): boolean {
     if (id === MASTER_ADMIN_CREDENTIALS.id || id === MASTER_ADMIN_CREDENTIALS.username) {
-      return false; // Không hạ quyền Master Admin
+      return false;
     }
     const user = this.getUserById(id);
     if (!user) return false;
     user.role = newRole;
-    this.persistUsersToSupabase(user);
+    this.persistUsersToCloud(user);
     return true;
   }
 
   toggleUserStatus(id: string): IUser | undefined {
     if (id === MASTER_ADMIN_CREDENTIALS.id || id === MASTER_ADMIN_CREDENTIALS.username) {
-      return undefined; // Không khóa Master Admin
+      return undefined;
     }
     const user = this.getUserById(id);
     if (!user) return undefined;
     user.status = user.status === 'active' ? 'suspended' : 'active';
-    this.persistUsersToSupabase(user);
-    return user;
+    this.persistUsersToCloud(user);
+    return sanitizeUserForClient(user);
   }
 
   updateUser(id: string, updates: Partial<IUser>): IUser | undefined {
     const user = this.getUserById(id);
     if (!user) return undefined;
-    // Bảo vệ thông tin cốt lõi của tài khoản Master Admin
-    if (user.id === MASTER_ADMIN_CREDENTIALS.id) {
-      updates.username = MASTER_ADMIN_CREDENTIALS.username;
-      updates.password = MASTER_ADMIN_CREDENTIALS.password;
-      updates.role = 'admin';
-      updates.status = 'active';
+    const patch = { ...updates };
+    if (patch.password) {
+      patch.password = hashPasswordScrypt(patch.password);
     }
-    Object.assign(user, updates);
-    this.persistUsersToSupabase(user);
-    return user;
+    if (user.id === MASTER_ADMIN_CREDENTIALS.id) {
+      patch.username = MASTER_ADMIN_CREDENTIALS.username;
+      patch.password = hashPasswordScrypt(MASTER_ADMIN_CREDENTIALS.password);
+      patch.role = 'admin';
+      patch.status = 'active';
+    }
+    Object.assign(user, patch);
+    this.persistUsersToCloud(user);
+    return sanitizeUserForClient(user);
   }
 
   deleteUser(id: string): boolean {
@@ -335,7 +492,7 @@ class UserRepository {
     const idx = this.users.findIndex((u) => u.id === id || u.username === id);
     if (idx !== -1) {
       this.users.splice(idx, 1);
-      this.persistUsersToSupabase();
+      this.persistUsersToCloud();
       return true;
     }
     return false;
@@ -366,7 +523,7 @@ class UserRepository {
     const cleanUsername = (options?.username || email.split('@')[0] || `user_${Date.now()}`).trim();
     const existingByUsername = this.getUserByUsername(cleanUsername);
     if (existingByUsername) {
-      return existingByUsername;
+      return sanitizeUserForClient(existingByUsername);
     }
 
     const defaultMods: Partial<Record<SystemModuleKey, boolean>> = {};
@@ -377,7 +534,7 @@ class UserRepository {
     const newUser: IUser = {
       id: `usr-${Date.now()}`,
       username: cleanUsername,
-      password: options?.password || '123456',
+      password: hashPasswordScrypt(options?.password || '123456'),
       name,
       email: email || `${cleanUsername}@laymor3d.com`,
       role,
@@ -398,8 +555,8 @@ class UserRepository {
       },
     };
     this.users.push(newUser);
-    this.persistUsersToSupabase(newUser);
-    return newUser;
+    this.persistUsersToCloud(newUser);
+    return sanitizeUserForClient(newUser);
   }
 
   getAllTransactions(): IPaymentTransaction[] {

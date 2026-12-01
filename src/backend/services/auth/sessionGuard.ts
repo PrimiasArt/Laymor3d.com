@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { userRepository } from '@/backend/repositories/UserRepository';
+import { sanitizeUserForClient } from '@/modules/wallet-orders/backend/repositories/UserRepository';
 import { IUser } from '@/backend/domain/user';
 
 export const SESSION_COOKIE_NAME = 'laymor_uid';
@@ -21,9 +22,6 @@ function getSsoSigningSecret(): string {
   );
 }
 
-/**
- * Signs a minimal user snapshot with HMAC-SHA256 for cross-route SSO cookies.
- */
 export function createSignedSsoToken(user: IUser): string {
   const now = Date.now();
   const safeSnapshot: SignedSsoPayload = {
@@ -51,9 +49,6 @@ export function createSignedSsoToken(user: IUser): string {
   return `${payloadB64}.${sig}`;
 }
 
-/**
- * Verifies an HMAC-signed SSO token using constant-time comparison.
- */
 export function verifySignedSsoToken(token?: string): IUser | null {
   if (!token || !token.includes('.')) return null;
   const [payloadB64, sig] = token.split('.');
@@ -125,14 +120,30 @@ export async function resolveRequestUser(
     return { user: null, verifiedByToken: false };
   }
 
-  // Reconcile against live user store (e.g. role change or suspension since token issue)
   const stored = userRepository.getAuthenticatedUser(verifiedSnapshot.id);
   const resolved = stored || userRepository.upsertVerifiedSessionUser(verifiedSnapshot);
   if (!resolved || resolved.status === 'suspended') {
     return { user: null, verifiedByToken: false };
   }
 
-  return { user: resolved, verifiedByToken: true };
+  return { user: sanitizeUserForClient(resolved), verifiedByToken: true };
+}
+
+/**
+ * Per-request isolated session resolver for Storefront, Orders, and Wallet routes:
+ * Uses the caller's verified HMAC SSO cookie first, never mutating or reading a shared global activeUserId.
+ */
+export async function resolveRequestActiveUser(
+  req: NextRequest
+): Promise<{ user: IUser; isAuthenticated: boolean }> {
+  const { user: verifiedUser, verifiedByToken } = await resolveRequestUser(req);
+  if (verifiedUser && verifiedByToken) {
+    return { user: verifiedUser, isAuthenticated: true };
+  }
+  return {
+    user: sanitizeUserForClient(userRepository.getDefaultCustomer()),
+    isAuthenticated: false,
+  };
 }
 
 export function isModerationAdmin(user: IUser | null | undefined): boolean {

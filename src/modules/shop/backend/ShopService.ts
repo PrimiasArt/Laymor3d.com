@@ -18,6 +18,18 @@ import {
   SHOP_MODELS,
 } from './ShopData';
 import { configRepository } from '@/backend/repositories/ConfigRepository';
+import { executeNeonQuery, isNeonConfigured } from '@/backend/services/neon/neonClient';
+import { supabaseCloudService } from '@/backend/db/supabaseClient';
+
+interface ShopCatalogSnapshot {
+  filaments?: IFilamentItem[];
+  accessories?: IAccessoryItem[];
+  printingServices?: IPrintingServicePackage[];
+  printProfiles?: IPrintProfileItem[];
+  shopModels?: IShopModelItem[];
+  sellerWithdrawals?: ISellerWithdrawal[];
+  userAssets?: IUser3DAsset[];
+}
 
 class ShopService {
   private filaments: IFilamentItem[] = [...SHOP_FILAMENTS];
@@ -25,6 +37,10 @@ class ShopService {
   private printingServices: IPrintingServicePackage[] = [...SHOP_PRINTING_SERVICES];
   private printProfiles: IPrintProfileItem[] = [...SHOP_PRINT_PROFILES];
   private shopModels: IShopModelItem[] = [...SHOP_MODELS];
+  private hydratedFromCloud = false;
+  private hydrationPromise: Promise<void> | null = null;
+  private neonTableReady = false;
+
 
   private sellerWithdrawals: ISellerWithdrawal[] = [
     {
@@ -85,6 +101,119 @@ class ShopService {
       isPublishedToShop: false,
     },
   ];
+
+  constructor() {
+    this.hydrateFromCloudStore();
+  }
+
+  private async ensureNeonTables(): Promise<void> {
+    if (this.neonTableReady || !isNeonConfigured()) return;
+    await executeNeonQuery(
+      `CREATE TABLE IF NOT EXISTS shop_catalog_store (
+        id VARCHAR(64) PRIMARY KEY,
+        payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );`
+    );
+    this.neonTableReady = true;
+  }
+
+  private applyCloudSnapshot(saved?: ShopCatalogSnapshot | null): boolean {
+    if (!saved) return false;
+    let loaded = false;
+    if (Array.isArray(saved.filaments) && saved.filaments.length > 0) {
+      this.filaments = saved.filaments;
+      loaded = true;
+    }
+    if (Array.isArray(saved.accessories) && saved.accessories.length > 0) {
+      this.accessories = saved.accessories;
+      loaded = true;
+    }
+    if (Array.isArray(saved.printingServices) && saved.printingServices.length > 0) {
+      this.printingServices = saved.printingServices;
+    }
+    if (Array.isArray(saved.printProfiles) && saved.printProfiles.length > 0) {
+      this.printProfiles = saved.printProfiles;
+    }
+    if (Array.isArray(saved.shopModels) && saved.shopModels.length > 0) {
+      this.shopModels = saved.shopModels;
+      loaded = true;
+    }
+    if (Array.isArray(saved.sellerWithdrawals)) {
+      this.sellerWithdrawals = saved.sellerWithdrawals;
+    }
+    if (Array.isArray(saved.userAssets)) {
+      this.userAssets = saved.userAssets;
+    }
+    return loaded;
+  }
+
+  private hydrateFromCloudStore() {
+    if (this.hydratedFromCloud) return;
+    this.hydratedFromCloud = true;
+    this.hydrationPromise = (async () => {
+      if (isNeonConfigured()) {
+        try {
+          await this.ensureNeonTables();
+          const res = await executeNeonQuery<{ payload: ShopCatalogSnapshot }>(
+            `SELECT payload FROM shop_catalog_store WHERE id = 'primary' LIMIT 1;`
+          );
+          if (this.applyCloudSnapshot(res.data?.[0]?.payload)) return;
+        } catch {
+          // Fallback to Supabase KV
+        }
+      }
+
+      try {
+        const saved = await supabaseCloudService.loadKvState<ShopCatalogSnapshot>('laymor_shop_state');
+        this.applyCloudSnapshot(saved);
+      } catch {
+        // Ignore offline hydration error
+      }
+    })();
+  }
+
+  public async ensureHydrated(): Promise<void> {
+    if (!this.hydratedFromCloud) {
+      this.hydrateFromCloudStore();
+    }
+    if (!this.hydrationPromise) return;
+    await Promise.race([
+      this.hydrationPromise,
+      new Promise<void>((resolve) => setTimeout(resolve, 2200)),
+    ]);
+  }
+
+  private persistCatalogToCloud() {
+    const snapshot: ShopCatalogSnapshot = {
+      filaments: this.filaments,
+      accessories: this.accessories,
+      printingServices: this.printingServices,
+      printProfiles: this.printProfiles,
+      shopModels: this.shopModels,
+      sellerWithdrawals: this.sellerWithdrawals,
+      userAssets: this.userAssets,
+    };
+
+    if (isNeonConfigured()) {
+      (async () => {
+        try {
+          await this.ensureNeonTables();
+          await executeNeonQuery(
+            `INSERT INTO shop_catalog_store (id, payload, updated_at)
+             VALUES ('primary', $1::jsonb, CURRENT_TIMESTAMP)
+             ON CONFLICT (id) DO UPDATE SET payload = EXCLUDED.payload, updated_at = CURRENT_TIMESTAMP;`,
+            [JSON.stringify(snapshot)]
+          );
+        } catch {
+          // Ignore background Neon write error
+        }
+      })();
+    }
+
+    supabaseCloudService.saveKvState('laymor_shop_state', snapshot).catch(() => {});
+  }
+
 
   // 1. NHỰA & PHỤ KIỆN
   getFilaments(filters?: { material?: string; brand?: string; search?: string }): IFilamentItem[] {
@@ -245,6 +374,7 @@ class ShopService {
       thumbnailUrl: data.thumbnailUrl || '/thumbnails/spool-pla.svg',
     };
     this.filaments.unshift(newItem);
+    this.persistCatalogToCloud();
     return newItem;
   }
 
@@ -262,13 +392,16 @@ class ShopService {
       originalPriceVnd: data.originalPriceVnd !== undefined ? Number(data.originalPriceVnd) : current.originalPriceVnd,
     };
     this.filaments[index] = updated;
+    this.persistCatalogToCloud();
     return updated;
   }
 
   deleteFilament(id: string): boolean {
     const prevLen = this.filaments.length;
     this.filaments = this.filaments.filter(f => f.id !== id);
-    return this.filaments.length < prevLen;
+    const deleted = this.filaments.length < prevLen;
+    if (deleted) this.persistCatalogToCloud();
+    return deleted;
   }
 
   // 2. Thêm / Sửa / Xóa Phụ Kiện (Accessory)
@@ -289,6 +422,7 @@ class ShopService {
       thumbnailUrl: data.thumbnailUrl || '/thumbnails/bambu-acc.svg',
     };
     this.accessories.unshift(newItem);
+    this.persistCatalogToCloud();
     return newItem;
   }
 
@@ -306,13 +440,16 @@ class ShopService {
       originalPriceVnd: data.originalPriceVnd !== undefined ? Number(data.originalPriceVnd) : current.originalPriceVnd,
     };
     this.accessories[index] = updated;
+    this.persistCatalogToCloud();
     return updated;
   }
 
   deleteAccessory(id: string): boolean {
     const prevLen = this.accessories.length;
     this.accessories = this.accessories.filter(a => a.id !== id);
-    return this.accessories.length < prevLen;
+    const deleted = this.accessories.length < prevLen;
+    if (deleted) this.persistCatalogToCloud();
+    return deleted;
   }
 
   // 3. Điều Chỉnh Số Lượng Tồn Kho Nhanh (+1, -1, +5, set số lượng, toggle còn hàng)
@@ -335,6 +472,7 @@ class ShopService {
       } else {
         item.inStock = item.stockCount > 0;
       }
+      this.persistCatalogToCloud();
       return { success: true, item };
     } else {
       const item = this.accessories.find(a => a.id === id);
@@ -350,7 +488,101 @@ class ShopService {
       } else {
         item.inStock = item.stockCount > 0;
       }
+      this.persistCatalogToCloud();
       return { success: true, item };
+    }
+  }
+
+  // 3b. Kiểm tra & Trừ / Hoàn Tồn Kho Vật Tư Thực Tế Khi Đặt Hoặc Hủy Đơn Hàng
+  validateOrderStock(
+    items: Array<{ id?: string; quantity?: number; title?: string; type?: string }>
+  ): { ok: boolean; error?: string } {
+    const qtyBySku = new Map<string, { qty: number; label: string }>();
+    for (const raw of items || []) {
+      const skuId = raw.id || '';
+      if (!skuId) continue;
+      const qty = Math.max(1, Number(raw.quantity) || 1);
+      const prev = qtyBySku.get(skuId);
+      qtyBySku.set(skuId, {
+        qty: (prev?.qty || 0) + qty,
+        label: raw.title || prev?.label || skuId,
+      });
+    }
+
+    for (const [skuId, reqInfo] of qtyBySku.entries()) {
+      const fil = this.filaments.find((f) => f.id === skuId);
+      if (fil) {
+        if (!fil.inStock || (fil.stockCount ?? 0) < reqInfo.qty) {
+          return {
+            ok: false,
+            error: `Sản phẩm "${fil.name}" không đủ tồn kho (còn ${fil.stockCount ?? 0}, giỏ hàng yêu cầu ${reqInfo.qty}).`,
+          };
+        }
+        continue;
+      }
+      const acc = this.accessories.find((a) => a.id === skuId);
+      if (acc) {
+        if (!acc.inStock || (acc.stockCount ?? 0) < reqInfo.qty) {
+          return {
+            ok: false,
+            error: `Phụ kiện "${acc.name}" không đủ tồn kho (còn ${acc.stockCount ?? 0}, giỏ hàng yêu cầu ${reqInfo.qty}).`,
+          };
+        }
+      }
+    }
+    return { ok: true };
+  }
+
+  commitOrderStockDeduction(
+    items: Array<{ id?: string; quantity?: number }>
+  ): Array<{ id: string; type: 'filament' | 'accessory'; qty: number }> {
+    const deducted: Array<{ id: string; type: 'filament' | 'accessory'; qty: number }> = [];
+    for (const raw of items || []) {
+      const skuId = raw.id || '';
+      if (!skuId) continue;
+      const qty = Math.max(1, Number(raw.quantity) || 1);
+      const fil = this.filaments.find((f) => f.id === skuId);
+      if (fil) {
+        fil.stockCount = Math.max(0, (fil.stockCount || 0) - qty);
+        fil.inStock = fil.stockCount > 0;
+        deducted.push({ id: fil.id, type: 'filament', qty });
+        continue;
+      }
+      const acc = this.accessories.find((a) => a.id === skuId);
+      if (acc) {
+        acc.stockCount = Math.max(0, (acc.stockCount || 0) - qty);
+        acc.inStock = acc.stockCount > 0;
+        deducted.push({ id: acc.id, type: 'accessory', qty });
+      }
+    }
+    if (deducted.length > 0) {
+      this.persistCatalogToCloud();
+    }
+    return deducted;
+  }
+
+  restoreOrderStock(items: Array<{ id?: string; quantity?: number }>): void {
+    let touched = false;
+    for (const raw of items || []) {
+      const skuId = raw.id || '';
+      if (!skuId) continue;
+      const qty = Math.max(1, Number(raw.quantity) || 1);
+      const fil = this.filaments.find((f) => f.id === skuId);
+      if (fil) {
+        fil.stockCount = (fil.stockCount || 0) + qty;
+        fil.inStock = fil.stockCount > 0;
+        touched = true;
+        continue;
+      }
+      const acc = this.accessories.find((a) => a.id === skuId);
+      if (acc) {
+        acc.stockCount = (acc.stockCount || 0) + qty;
+        acc.inStock = acc.stockCount > 0;
+        touched = true;
+      }
+    }
+    if (touched) {
+      this.persistCatalogToCloud();
     }
   }
 
@@ -397,6 +629,7 @@ class ShopService {
       thumbnailUrl: data.thumbnailUrl || '/thumbnails/dragon.svg',
     };
     this.shopModels.unshift(newItem);
+    this.persistCatalogToCloud();
     return newItem;
   }
 
@@ -466,6 +699,7 @@ class ShopService {
 
     item.status = decision === 'approve' ? 'active' : 'rejected';
     if (feedback) item.moderationFeedback = feedback;
+    this.persistCatalogToCloud();
 
     return {
       success: true,
@@ -512,6 +746,7 @@ class ShopService {
       notes: params.notes,
     };
     this.sellerWithdrawals.unshift(newWdr);
+    this.persistCatalogToCloud();
     return newWdr;
   }
 
@@ -527,6 +762,7 @@ class ShopService {
     if (!item) return false;
     item.status = 'completed';
     item.completedAt = new Date().toISOString();
+    this.persistCatalogToCloud();
     return true;
   }
 
@@ -542,13 +778,16 @@ class ShopService {
       createdAt: new Date().toISOString(),
     };
     this.userAssets.unshift(newAsset);
+    this.persistCatalogToCloud();
     return newAsset;
   }
 
   deleteUserAsset(id: string, userId: string): boolean {
     const initialLen = this.userAssets.length;
     this.userAssets = this.userAssets.filter(a => !(a.id === id && a.userId === userId));
-    return this.userAssets.length < initialLen;
+    const deleted = this.userAssets.length < initialLen;
+    if (deleted) this.persistCatalogToCloud();
+    return deleted;
   }
 }
 

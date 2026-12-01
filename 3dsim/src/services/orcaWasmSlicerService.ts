@@ -903,41 +903,49 @@ function mapProfileToOrcaKernelParams(
   const treeStyle = profile.treeStyle || 'organic';
   const userBranchDiam = profile.supportBranchDiameter ?? 2.2;
   const userBranchAngle = profile.supportBranchAngle ?? 42;
-  const baseBranchDist = modelHeightMm > 115 ? 3.8 : modelHeightMm > 75 ? 2.8 : 2.0;
 
-  let organicBranchDiam = userBranchDiam;
-  let organicTipDiam = 0.8;
-  let organicBranchAngle = userBranchAngle;
-  let organicBranchDist = baseBranchDist;
+  let maxTrunkDiam = Number(Math.min(10.0, Math.max(5.8, userBranchDiam * 2.65)).toFixed(2));
+  let organicBranchDiam = Number(Math.max(2.0, userBranchDiam).toFixed(2));
+  let organicTipDiam = 0.85;
+  let organicBranchAngle = Math.max(30, Math.min(55, userBranchAngle));
+  let organicBranchDist = 1.0;
   let treeWallCount = 1;
   let interfaceTopLayers = profile.supportInterfaceLayers ?? 2;
+  let diameterAngleDeg = Math.max(5, profile.treeBranchDiameterAngleDeg ?? 6);
 
   if (treeStyle === 'slim') {
-    organicBranchDiam = Number(Math.max(1.4, userBranchDiam * 0.72).toFixed(2));
-    organicTipDiam = 0.65;
+    maxTrunkDiam = Number(Math.min(8.0, Math.max(4.2, userBranchDiam * 1.95)).toFixed(2));
+    organicBranchDiam = Number(Math.max(1.5, userBranchDiam * 0.76).toFixed(2));
+    organicTipDiam = 0.68;
     organicBranchAngle = Math.min(52, userBranchAngle + 3);
-    organicBranchDist = Number((baseBranchDist * 1.25).toFixed(2));
+    organicBranchDist = 1.2;
+    diameterAngleDeg = Math.max(4, (profile.treeBranchDiameterAngleDeg ?? 5) - 1);
     treeWallCount = 1;
   } else if (treeStyle === 'strong') {
-    organicBranchDiam = Number(Math.max(2.8, userBranchDiam * 1.35).toFixed(2));
-    organicTipDiam = 1.0;
-    organicBranchAngle = Math.max(32, userBranchAngle - 5);
-    organicBranchDist = Number((baseBranchDist * 0.85).toFixed(2));
+    maxTrunkDiam = Number(Math.min(10.0, Math.max(7.8, userBranchDiam * 3.4)).toFixed(2));
+    organicBranchDiam = Number(Math.max(2.9, userBranchDiam * 1.35).toFixed(2));
+    organicTipDiam = 1.05;
+    organicBranchAngle = Math.max(32, userBranchAngle - 4);
+    organicBranchDist = 0.9;
+    diameterAngleDeg = Math.max(7, (profile.treeBranchDiameterAngleDeg ?? 5) + 2);
     treeWallCount = 2;
+    interfaceTopLayers = Math.max(2, interfaceTopLayers);
   } else if (treeStyle === 'hybrid') {
-    organicBranchDiam = Number(Math.max(2.4, userBranchDiam * 1.1).toFixed(2));
-    organicTipDiam = 0.9;
+    maxTrunkDiam = Number(Math.min(10.0, Math.max(6.8, userBranchDiam * 3.0)).toFixed(2));
+    organicBranchDiam = Number(Math.max(2.5, userBranchDiam * 1.15).toFixed(2));
+    organicTipDiam = 0.92;
     organicBranchAngle = 40;
-    organicBranchDist = Number((baseBranchDist * 0.9).toFixed(2));
+    organicBranchDist = 1.0;
+    diameterAngleDeg = Math.max(6, (profile.treeBranchDiameterAngleDeg ?? 5) + 1);
     treeWallCount = 2;
     interfaceTopLayers = Math.max(3, interfaceTopLayers);
   }
 
   const thresholdDeg = Math.max(10, Math.min(60, profile.supportAngleThreshold ?? 30));
-  const xyDist = profile.supportXyDistanceMm ?? 0.35;
-  const interfaceSpacing = profile.supportInterfaceSpacingMm ?? (treeStyle === 'hybrid' ? 0.25 : 0.4);
+  const xyDist = Math.max(0.35, profile.supportXyDistanceMm ?? 0.42);
+  const interfaceSpacing =
+    profile.supportInterfaceSpacingMm ?? (treeStyle === 'hybrid' ? 0.2 : 0.25);
   const topRatePct = profile.treeTopRatePercent ?? 30;
-  const diameterAngleDeg = profile.treeBranchDiameterAngleDeg ?? 5;
   const minOverhangArea = profile.supportOverhangMinArea ?? 0;
   const expansionMm = profile.supportExpansionMm ?? 0;
 
@@ -1018,7 +1026,9 @@ function mapProfileToOrcaKernelParams(
     support_remove_small_overhang: true,
     bridge_no_support: false,
     independent_support_layer_height: false,
-    tree_support_branch_diameter: organicBranchDiam,
+    tree_support_auto_brim: true,
+    tree_support_brim_width: 3.5,
+    tree_support_branch_diameter: maxTrunkDiam,
     tree_support_branch_diameter_organic: organicBranchDiam,
     tree_support_tip_diameter: organicTipDiam,
     tree_support_branch_angle: organicBranchAngle,
@@ -1028,7 +1038,7 @@ function mapProfileToOrcaKernelParams(
     tree_support_branch_diameter_angle: diameterAngleDeg,
     tree_support_top_rate: topRatePct,
     tree_support_wall_count: treeWallCount,
-    resolution: modelHeightMm > 110 ? 0.06 : 0.04,
+    resolution: modelHeightMm > 110 ? 0.05 : 0.035,
   } as unknown as SlicerSettings;
 
   const derived = deriveKernelParams(upstreamSettings);
@@ -1043,7 +1053,7 @@ function mapProfileToOrcaKernelParams(
     enable_support: profile.supportMode !== 'none',
     support_auto: profile.supportPaintMode !== 'paint_only',
     support_style: profile.supportMode === 'tree' ? 'tree' : 'grid',
-    tree_style: treeStyle,
+    ...(treeStyle !== 'organic' ? { tree_style: treeStyle } : {}),
     bed_width: 256,
     bed_depth: 256,
     support_threshold_angle: thresholdDeg,
@@ -1051,7 +1061,9 @@ function mapProfileToOrcaKernelParams(
     support_interface_spacing: interfaceSpacing,
     support_overhang_min_area: minOverhangArea,
     support_expansion: expansionMm,
-    tree_support_branch_diameter: organicBranchDiam,
+    tree_support_auto_brim: true,
+    tree_support_brim_width: 3.5,
+    tree_support_branch_diameter: maxTrunkDiam,
     tree_support_branch_diameter_organic: organicBranchDiam,
     tree_support_tip_diameter: organicTipDiam,
     tree_support_branch_angle: organicBranchAngle,
@@ -1061,7 +1073,7 @@ function mapProfileToOrcaKernelParams(
     tree_support_branch_diameter_angle: diameterAngleDeg,
     tree_support_top_rate: topRatePct,
     tree_support_wall_count: treeWallCount,
-    resolution: modelHeightMm > 110 ? 0.06 : 0.04,
+    resolution: modelHeightMm > 110 ? 0.05 : 0.035,
     keep_stages: true,
     reuse_stages: options?.reuseStages ?? 0,
     gcode_role_tags: true,
@@ -1073,7 +1085,8 @@ function mapProfileToOrcaKernelParams(
 
 /**
  * Trích xuất cấu trúc INativeSupportData chuẩn xác 100% từ các đường bao Support (role === 5, 6) của OrcaSlicer C++
- * Tách riêng từng vòng contour cành độc lập trên cùng một lớp để không bao giờ nối nhầm 2 nhánh xa nhau!
+ * - role === 5: Thân và cành Tree Support (#00e050)
+ * - role === 6: Đệm tiếp xúc ngọn Support Interface (#d946ef)
  */
 function extractNativeSupportFromOrcaLayers(
   layers: IRawSliceLayer[],
@@ -1086,6 +1099,7 @@ function extractNativeSupportFromOrcaLayers(
 
   let supportSegCount = 0;
   let modelSegCount = 0;
+  let explicitRole6Count = 0;
 
   const packCell = (xs: number, ys: number) => {
     const gx = Math.round((xs + 512) * 0.5);
@@ -1101,6 +1115,7 @@ function extractNativeSupportFromOrcaLayers(
         const role = (p[k + 3] | 0) & 15;
         if (role === 5 || role === 6) {
           supportSegCount++;
+          if (role === 6) explicitRole6Count++;
           const mx = (p[k] + p[k + 4]) * 0.5;
           const my = (p[k + 1] + p[k + 5]) * 0.5;
           cellSet.add(packCell(mx, my));
@@ -1112,15 +1127,15 @@ function extractNativeSupportFromOrcaLayers(
     supportGridPerLayer[li] = cellSet;
   }
 
-  const hasSupportAbove = (li: number, xs: number, ys: number): boolean => {
-    const checkLayer = li + 2;
+  const hasSupportDirectlyAbove = (li: number, xs: number, ys: number): boolean => {
+    const checkLayer = li + 1;
     if (checkLayer >= layerCount) return false;
     const aboveSet = supportGridPerLayer[checkLayer];
     if (!aboveSet || aboveSet.size === 0) return false;
     const gxBase = Math.round((xs + 512) * 0.5);
     const gyBase = Math.round((ys + 512) * 0.5);
-    for (let dx = -1; dx <= 1; dx++) {
-      for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dy = -2; dy <= 2; dy++) {
         if (aboveSet.has((gxBase + dx) * 2048 + (gyBase + dy))) {
           return true;
         }
@@ -1166,9 +1181,11 @@ function extractNativeSupportFromOrcaLayers(
 
       const mx = (x0 + x1) * 0.5;
       const my = (y0 + y1) * 0.5;
-      const isRoofInterface = li >= 2 && !hasSupportAbove(li, mx, my);
+      const isRoofInterface =
+        explicitRole6Count > 0
+          ? role === 6
+          : li >= 3 && !hasSupportDirectlyAbove(li, mx, my);
 
-      // Inverse transform (xs, ys, zs) -> Three.js (xs, zs, -ys)
       const tx0 = x0, ty0 = z0, tz0 = -y0;
       const tx1 = x1, ty1 = z1, tz1 = -y1;
 

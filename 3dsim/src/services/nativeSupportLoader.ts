@@ -335,6 +335,138 @@ export function buildNativeSupportMesh(data: INativeSupportData): THREE.Group {
     }
   };
 
+  const RING_SAMPLES = 24;
+  interface ILoftRing {
+    id: number;
+    y: number;
+    cx: number;
+    cz: number;
+    rEq: number;
+    rMax: number;
+    ringX: Float32Array;
+    ringZ: Float32Array;
+    parents: number[];
+    children: number[];
+    vertOffset: number;
+  }
+
+  const resampleClosedContourRing = (
+    poly: number[],
+    yVal: number,
+    outwardExpandMm: number,
+    nextId: number
+  ): ILoftRing | null => {
+    let m = Math.floor(poly.length / 3);
+    if (m < 3) return null;
+    const endDist = Math.hypot(
+      poly[(m - 1) * 3] - poly[0],
+      poly[(m - 1) * 3 + 2] - poly[2]
+    );
+    if (endDist > 0.65) return null;
+    if (endDist < 0.05 && m >= 4) m -= 1;
+    if (m < 3) return null;
+
+    let signedArea2 = 0;
+    let cx = 0;
+    let cz = 0;
+    let perim = 0;
+    for (let i = 0; i < m; i++) {
+      const next = (i + 1) % m;
+      const x0 = poly[i * 3], z0 = poly[i * 3 + 2];
+      const x1 = poly[next * 3], z1 = poly[next * 3 + 2];
+      const cross = x0 * z1 - x1 * z0;
+      signedArea2 += cross;
+      cx += (x0 + x1) * cross;
+      cz += (z0 + z1) * cross;
+      perim += Math.hypot(x1 - x0, z1 - z0);
+    }
+
+    if (perim < 0.45) return null;
+    if (Math.abs(signedArea2) > 1e-4) {
+      cx /= 3 * signedArea2;
+      cz /= 3 * signedArea2;
+    } else {
+      cx = 0; cz = 0;
+      for (let i = 0; i < m; i++) {
+        cx += poly[i * 3];
+        cz += poly[i * 3 + 2];
+      }
+      cx /= m; cz /= m;
+    }
+
+    const isCCW = signedArea2 > 0;
+    const ordX = new Float32Array(m);
+    const ordZ = new Float32Array(m);
+    for (let i = 0; i < m; i++) {
+      const srcIdx = isCCW ? i : m - 1 - i;
+      ordX[i] = poly[srcIdx * 3];
+      ordZ[i] = poly[srcIdx * 3 + 2];
+    }
+
+    let bestStart = 0;
+    let bestAngDist = Infinity;
+    for (let i = 0; i < m; i++) {
+      const d = Math.abs(Math.atan2(ordZ[i] - cz, ordX[i] - cx));
+      if (d < bestAngDist) {
+        bestAngDist = d;
+        bestStart = i;
+      }
+    }
+
+    const rotX = new Float32Array(m + 1);
+    const rotZ = new Float32Array(m + 1);
+    const rotCum = new Float32Array(m + 1);
+    let accL = 0;
+    for (let i = 0; i <= m; i++) {
+      const idx = (bestStart + i) % m;
+      rotX[i] = ordX[idx];
+      rotZ[i] = ordZ[idx];
+      if (i > 0) accL += Math.hypot(rotX[i] - rotX[i - 1], rotZ[i] - rotZ[i - 1]);
+      rotCum[i] = accL;
+    }
+    if (accL < 0.45) return null;
+
+    const ringX = new Float32Array(RING_SAMPLES);
+    const ringZ = new Float32Array(RING_SAMPLES);
+    let rMax = 0;
+    let segCursor = 0;
+    for (let s = 0; s < RING_SAMPLES; s++) {
+      const targetL = (s / RING_SAMPLES) * accL;
+      while (segCursor < m - 1 && rotCum[segCursor + 1] < targetL) segCursor++;
+      const l0 = rotCum[segCursor];
+      const l1 = rotCum[segCursor + 1];
+      const t = l1 > l0 + 1e-6 ? (targetL - l0) / (l1 - l0) : 0;
+      const px = rotX[segCursor] + (rotX[segCursor + 1] - rotX[segCursor]) * t;
+      const pz = rotZ[segCursor] + (rotZ[segCursor + 1] - rotZ[segCursor]) * t;
+      const dx = px - cx, dz = pz - cz;
+      const dist = Math.hypot(dx, dz) || 1;
+      ringX[s] = px + (dx / dist) * outwardExpandMm;
+      ringZ[s] = pz + (dz / dist) * outwardExpandMm;
+      if (dist + outwardExpandMm > rMax) rMax = dist + outwardExpandMm;
+    }
+
+    const rEq = Math.max(0.32, Math.sqrt(Math.abs(signedArea2) * 0.5 / Math.PI) + outwardExpandMm);
+    return {
+      id: nextId,
+      y: yVal,
+      cx,
+      cz,
+      rEq,
+      rMax,
+      ringX,
+      ringZ,
+      parents: [],
+      children: [],
+      vertOffset: -1,
+    };
+  };
+
+  const layerRingsMap = new Map<number, ILoftRing[]>();
+  const fallbackTrunkPolys: number[][] = [];
+  let nextRingId = 0;
+  const halfW = data.lineWidthMm ? Math.max(0.18, data.lineWidthMm * 0.48) : 0.21;
+  const halfH = data.layerHeightMm ? Math.max(0.08, data.layerHeightMm * 0.56) : 0.12;
+
   for (const seg of data.segments) {
     const pts = seg.points;
     if (!pts || pts.length < 6) continue;
@@ -355,20 +487,37 @@ export function buildNativeSupportMesh(data: INativeSupportData): THREE.Group {
       continue;
     }
 
-    const halfW = data.lineWidthMm ? Math.max(0.18, data.lineWidthMm * 0.48) : 0.22;
-    // Slight vertical overlap eliminates visible layer seams and merges manifold shells cleanly
-    const halfH = data.layerHeightMm ? Math.max(0.08, data.layerHeightMm * 0.56) : 0.13;
-
     let curPoly: number[] = [];
     const flushPoly = () => {
       if (curPoly.length >= 6) {
         const yLayer = curPoly[1];
-        if (!seg.isInterface && yLayer <= 0.32) {
-          extrudeHorizontalPolyline(curPoly, brimPos, brimIdx, halfW * 1.05, Math.min(0.12, halfH));
-        } else if (seg.isInterface) {
-          extrudeHorizontalPolyline(curPoly, ifPos, ifIdx, halfW * 0.96, halfH * 0.94);
+        if (seg.isInterface) {
+          extrudeHorizontalPolyline(curPoly, ifPos, ifIdx, halfW * 1.02, halfH * 0.96);
+        } else if (yLayer <= 0.32) {
+          extrudeHorizontalPolyline(curPoly, brimPos, brimIdx, halfW * 1.08, Math.min(0.12, halfH));
+          const ring = resampleClosedContourRing(curPoly, yLayer, halfW * 0.85, nextRingId++);
+          if (ring) {
+            const yKey = Math.round(yLayer * 50);
+            let list = layerRingsMap.get(yKey);
+            if (!list) {
+              list = [];
+              layerRingsMap.set(yKey, list);
+            }
+            list.push(ring);
+          }
         } else {
-          extrudeHorizontalPolyline(curPoly, trunkPos, trunkIdx, halfW, halfH);
+          const ring = resampleClosedContourRing(curPoly, yLayer, halfW * 0.85, nextRingId++);
+          if (ring) {
+            const yKey = Math.round(yLayer * 50);
+            let list = layerRingsMap.get(yKey);
+            if (!list) {
+              list = [];
+              layerRingsMap.set(yKey, list);
+            }
+            list.push(ring);
+          } else {
+            fallbackTrunkPolys.push(curPoly);
+          }
         }
       }
       curPoly = [];
@@ -392,6 +541,177 @@ export function buildNativeSupportMesh(data: INativeSupportData): THREE.Group {
       }
     }
     flushPoly();
+  }
+
+  const sortedYKeys = Array.from(layerRingsMap.keys()).sort((a, b) => a - b);
+  if (sortedYKeys.length >= 2) {
+    const layersOfRings: ILoftRing[][] = [];
+    const ringById = new Map<number, ILoftRing>();
+
+    for (const yKey of sortedYKeys) {
+      const rawRings = layerRingsMap.get(yKey)!;
+      rawRings.sort((a, b) => b.rEq - a.rEq);
+      const outerRings: ILoftRing[] = [];
+      for (const cand of rawRings) {
+        let insideOuter = false;
+        for (const outer of outerRings) {
+          const dCent = Math.hypot(cand.cx - outer.cx, cand.cz - outer.cz);
+          if (cand.rEq < outer.rEq * 0.92 && dCent + cand.rEq <= outer.rMax * 1.15) {
+            insideOuter = true;
+            break;
+          }
+        }
+        if (!insideOuter) {
+          outerRings.push(cand);
+          ringById.set(cand.id, cand);
+        }
+      }
+      if (outerRings.length > 0) layersOfRings.push(outerRings);
+    }
+
+    const maxVerticalStep = Math.max(0.85, (data.layerHeightMm || 0.2) * 3.5);
+    for (let li = 0; li < layersOfRings.length - 1; li++) {
+      const lowerRings = layersOfRings[li];
+      const upperRings = layersOfRings[li + 1];
+      const dy = upperRings[0].y - lowerRings[0].y;
+      if (dy <= 0 || dy > maxVerticalStep) continue;
+
+      for (const up of upperRings) {
+        let bestLow: ILoftRing | null = null;
+        let bestDist = Infinity;
+        for (const low of lowerRings) {
+          const d = Math.hypot(up.cx - low.cx, up.cz - low.cz);
+          const maxReach = Math.max(low.rMax + up.rMax, (low.rEq + up.rEq) * 1.25) + dy * 1.6 + 0.45;
+          if (d <= maxReach && d < bestDist) {
+            bestDist = d;
+            bestLow = low;
+          }
+        }
+        if (bestLow) {
+          bestLow.children.push(up.id);
+          up.parents.push(bestLow.id);
+        }
+      }
+
+      for (const low of lowerRings) {
+        if (low.children.length > 0) continue;
+        let bestUp: ILoftRing | null = null;
+        let bestDist = Infinity;
+        for (const up of upperRings) {
+          const d = Math.hypot(up.cx - low.cx, up.cz - low.cz);
+          const maxReach = Math.max(low.rMax + up.rMax, (low.rEq + up.rEq) * 1.25) + dy * 1.6 + 0.45;
+          if (d <= maxReach && d < bestDist) {
+            bestDist = d;
+            bestUp = up;
+          }
+        }
+        if (bestUp) {
+          low.children.push(bestUp.id);
+          bestUp.parents.push(low.id);
+        }
+      }
+    }
+
+    for (let pass = 0; pass < 3; pass++) {
+      for (let li = 1; li < layersOfRings.length - 1; li++) {
+        for (const r of layersOfRings[li]) {
+          if (r.parents.length !== 1 || r.children.length !== 1) continue;
+          const p = ringById.get(r.parents[0]);
+          const c = ringById.get(r.children[0]);
+          if (!p || !c) continue;
+          for (let s = 0; s < RING_SAMPLES; s++) {
+            r.ringX[s] = r.ringX[s] * 0.62 + (p.ringX[s] + c.ringX[s]) * 0.19;
+            r.ringZ[s] = r.ringZ[s] * 0.62 + (p.ringZ[s] + c.ringZ[s]) * 0.19;
+          }
+          let sumX = 0, sumZ = 0;
+          for (let s = 0; s < RING_SAMPLES; s++) {
+            sumX += r.ringX[s];
+            sumZ += r.ringZ[s];
+          }
+          r.cx = sumX / RING_SAMPLES;
+          r.cz = sumZ / RING_SAMPLES;
+        }
+      }
+    }
+
+    for (const layerList of layersOfRings) {
+      for (const r of layerList) {
+        r.vertOffset = trunkPos.length / 3;
+        const yRender = r.y <= 0.32 ? 0.04 : r.y;
+        for (let s = 0; s < RING_SAMPLES; s++) {
+          trunkPos.push(r.ringX[s], yRender, r.ringZ[s]);
+        }
+      }
+    }
+
+    const emitRingCap = (r: ILoftRing, isTop: boolean) => {
+      const centerIdx = trunkPos.length / 3;
+      const yRender = r.y <= 0.32 ? 0.04 : r.y;
+      trunkPos.push(r.cx, yRender, r.cz);
+      for (let s = 0; s < RING_SAMPLES; s++) {
+        const sNext = (s + 1) % RING_SAMPLES;
+        const v0 = r.vertOffset + s;
+        const v1 = r.vertOffset + sNext;
+        if (isTop) pushTri(trunkIdx, centerIdx, v1, v0);
+        else pushTri(trunkIdx, centerIdx, v0, v1);
+      }
+    };
+
+    const stitchLoftPair = (low: ILoftRing, up: ILoftRing) => {
+      let bestShift = 0;
+      let bestCost = Infinity;
+      for (let sh = 0; sh < RING_SAMPLES; sh++) {
+        let cost = 0;
+        for (let s = 0; s < RING_SAMPLES; s += 3) {
+          const uIdx = (s + sh) % RING_SAMPLES;
+          const dx = (up.ringX[uIdx] - up.cx) - (low.ringX[s] - low.cx);
+          const dz = (up.ringZ[uIdx] - up.cz) - (low.ringZ[s] - low.cz);
+          cost += dx * dx + dz * dz;
+        }
+        if (cost < bestCost) {
+          bestCost = cost;
+          bestShift = sh;
+        }
+      }
+
+      for (let s = 0; s < RING_SAMPLES; s++) {
+        const sNext = (s + 1) % RING_SAMPLES;
+        const u0 = (s + bestShift) % RING_SAMPLES;
+        const u1 = (sNext + bestShift) % RING_SAMPLES;
+        pushQuad(
+          trunkIdx,
+          low.vertOffset + s,
+          up.vertOffset + u0,
+          up.vertOffset + u1,
+          low.vertOffset + sNext
+        );
+      }
+    };
+
+    for (const layerList of layersOfRings) {
+      for (const r of layerList) {
+        if (r.parents.length === 0) emitRingCap(r, false);
+        if (r.children.length === 0) {
+          emitRingCap(r, true);
+        } else if (r.children.length === 1) {
+          const child = ringById.get(r.children[0]);
+          if (child) {
+            stitchLoftPair(r, child);
+            if (child.parents.length > 1) emitRingCap(child, false);
+          }
+        } else {
+          emitRingCap(r, true);
+          for (const cid of r.children) {
+            const child = ringById.get(cid);
+            if (child) stitchLoftPair(r, child);
+          }
+        }
+      }
+    }
+  }
+
+  for (const poly of fallbackTrunkPolys) {
+    extrudeHorizontalPolyline(poly, trunkPos, trunkIdx, halfW, halfH);
   }
 
   // 1. Thân & cành Tree Support: Xanh lá Bambu Studio (#00e050)
