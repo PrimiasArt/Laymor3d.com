@@ -8,6 +8,7 @@ import {
   getLatestOrcaExportSupportGeometry,
   getLatestOrcaSupportData,
   getLatestOrcaGcode,
+  getBambuMaterialDensityGcm3,
   sliceGeometryWithOrcaWasm,
 } from './orcaWasmSlicerService';
 
@@ -158,19 +159,92 @@ export function countGeneratedSupportTriangles(
   return triCount;
 }
 
+function resolveBambuSystemPresetIds(profile: ISimulationProfile): {
+  printerSettingsId: string;
+  printSettingsId: string;
+  filamentSettingsId: string;
+  filamentCostUsd: string;
+  filamentDensity: string;
+} {
+  const nozzle = profile.nozzleDiameter || 0.4;
+  const nozzleTag = nozzle <= 0.25 ? '0.2' : nozzle <= 0.5 ? '0.4' : nozzle <= 0.7 ? '0.6' : '0.8';
+  const printerSettingsId = `Bambu Lab X1 Carbon ${nozzleTag} nozzle`;
+
+  let printSettingsId = '0.20mm Standard @BBL X1C';
+  if (nozzleTag === '0.2') {
+    printSettingsId =
+      profile.layerHeight <= 0.08
+        ? '0.08mm Standard @BBL X1C 0.2 nozzle'
+        : '0.10mm Standard @BBL X1C 0.2 nozzle';
+  } else if (nozzleTag === '0.4') {
+    if (profile.layerHeight <= 0.1) printSettingsId = '0.08mm Extra Fine @BBL X1C';
+    else if (profile.layerHeight <= 0.14) printSettingsId = '0.12mm Fine @BBL X1C';
+    else if (profile.layerHeight <= 0.18) printSettingsId = '0.16mm Optimal @BBL X1C';
+    else if (profile.layerHeight >= 0.25) printSettingsId = '0.28mm Extra Draft @BBL X1C';
+    else printSettingsId = '0.20mm Standard @BBL X1C';
+  } else if (nozzleTag === '0.6') {
+    printSettingsId = '0.30mm Standard @BBL X1C 0.6 nozzle';
+  } else {
+    printSettingsId = '0.40mm Standard @BBL X1C 0.8 nozzle';
+  }
+
+  const filamentMap: Record<string, { id: string; cost: string }> = {
+    PLA: { id: 'Bambu PLA Basic @BBL X1C', cost: '24.99' },
+    'PLA-CF': { id: 'Bambu PLA-CF @BBL X1C', cost: '31.99' },
+    PETG: { id: 'Bambu PETG HF @BBL X1C', cost: '24.99' },
+    ABS: { id: 'Bambu ABS @BBL X1C', cost: '24.99' },
+    ASA: { id: 'Bambu ASA @BBL X1C', cost: '29.99' },
+    TPU: { id: 'Bambu TPU 95A @BBL X1C', cost: '35.99' },
+    'PA-CF': { id: 'Bambu PAHT-CF @BBL X1C', cost: '69.99' },
+  };
+  const fil = filamentMap[profile.material] || filamentMap.PLA;
+  const filamentDensity = getBambuMaterialDensityGcm3(profile.material).toString();
+
+  return {
+    printerSettingsId,
+    printSettingsId,
+    filamentSettingsId: fil.id,
+    filamentCostUsd: fil.cost,
+    filamentDensity,
+  };
+}
+
 /**
- * Xuất cấu hình chuẩn Bambu Studio / OrcaSlicer (.json / project_settings.config)
- * Đầy đủ 100% thông số Process, Filament và Machine để mở và in ngay trong Bambu Studio.
+ * Xuất cấu hình chuẩn Bambu Studio v2 / OrcaSlicer (.json / project_settings.config)
+ * Đầy đủ 100% thông số Process, Filament (gồm filament_density/diameter/cost) và Machine
+ * để mở trong Bambu Studio khớp đầu phun, tỷ trọng nhựa & không báo cảnh báo phiên bản cũ.
  */
 export function generateBambuOrcaProfileJson(
   profile: ISimulationProfile,
   metrics: ISlicingMetrics,
-  modelName: string = 'Model'
+  modelName: string = 'Model',
+  options?: { enableSupportOverride?: boolean }
 ): string {
-  const nozzleDia = (profile.nozzleDiameter || 0.4).toString();
-  const lineWidth = (profile.lineWidth || 0.42).toString();
-  const outerWallWidth = (profile.outerWallLineWidth || 0.42).toString();
-  const firstLayerH = (profile.firstLayerHeight || Math.min(0.28, Number((profile.layerHeight * 1.2).toFixed(2)))).toString();
+  const nozzle = profile.nozzleDiameter || 0.4;
+  const nozzleDia = nozzle.toString();
+  const defaultLineW = Number((nozzle * 1.05).toFixed(2));
+  const rawLineW = profile.lineWidth || defaultLineW;
+  const effectiveLineW =
+    rawLineW >= nozzle * 0.82 && rawLineW <= nozzle * 1.4 ? rawLineW : defaultLineW;
+  const lineWidth = effectiveLineW.toString();
+  const outerWallWidth = (
+    profile.outerWallLineWidth &&
+    profile.outerWallLineWidth >= nozzle * 0.82 &&
+    profile.outerWallLineWidth <= nozzle * 1.35
+      ? profile.outerWallLineWidth
+      : effectiveLineW
+  ).toString();
+  const innerWallWidth = (nozzle * 1.125).toFixed(2);
+  const initialLayerWidth = (nozzle * 1.25).toFixed(2);
+  const firstLayerH = (
+    profile.firstLayerHeight || Math.min(Number((nozzle * 0.7).toFixed(2)), Math.max(0.2, profile.layerHeight))
+  ).toString();
+
+  const presets = resolveBambuSystemPresetIds(profile);
+  const enableSupportVal =
+    options?.enableSupportOverride !== undefined
+      ? options.enableSupportOverride
+      : profile.supportMode !== 'none';
 
   const brimTypeBambu = !profile.brimEnabled
     ? 'no_brim'
@@ -180,18 +254,30 @@ export function generateBambuOrcaProfileJson(
 
   const bambuConfig = {
     name: `${profile.name} - Laymor 3D PrintSim Pro`,
-    from: 'User',
+    from: 'project',
     instantiation: 'true',
-    version: '1.10.0.0',
-    inherits: '0.20mm Standard @BBL X1C',
+    version: '02.00.00.50',
+    inherits: presets.printSettingsId,
+    printer_model: 'Bambu Lab X1 Carbon',
+    printer_settings_id: presets.printerSettingsId,
+    print_settings_id: presets.printSettingsId,
+    filament_settings_id: [presets.filamentSettingsId],
+    different_settings_to_system: ['', '', ''],
+    curr_bed_type: 'Textured PEI Plate',
+    printable_area: ['0x0', '256x0', '256x256', '0x256'],
+    printable_height: '256',
 
     // 1. Quality, Layer, Seam & Surface
     layer_height: profile.layerHeight.toString(),
     initial_layer_print_height: firstLayerH,
     line_width: lineWidth,
     outer_wall_line_width: outerWallWidth,
-    inner_wall_line_width: (Number(lineWidth) * 1.05).toFixed(2),
-    initial_layer_line_width: (Number(lineWidth) * 1.15).toFixed(2),
+    inner_wall_line_width: innerWallWidth,
+    sparse_infill_line_width: innerWallWidth,
+    internal_solid_infill_line_width: lineWidth,
+    top_surface_line_width: lineWidth,
+    initial_layer_line_width: initialLayerWidth,
+    support_line_width: lineWidth,
     seam_position: profile.seamPosition || 'aligned',
     ironing_type: profile.ironingEnabled ? 'top' : 'no ironing',
     ironing_flow: '10%',
@@ -202,27 +288,30 @@ export function generateBambuOrcaProfileJson(
 
     // 2. Strength, Walls, Shells & Infill
     wall_loops: profile.wallLoops.toString(),
-    top_shell_layers: (profile.topShellLayers ?? 4).toString(),
+    top_shell_layers: (profile.topShellLayers ?? 5).toString(),
     bottom_shell_layers: (profile.bottomShellLayers ?? 3).toString(),
     sparse_infill_density: `${profile.infillDensity}%`,
     sparse_infill_pattern: profile.infillType || 'gyroid',
     infill_wall_overlap: `${profile.infillOverlapPercent ?? 15}%`,
 
     // 3. Speed & Acceleration
-    outer_wall_speed: (profile.outerWallSpeed || Math.round(profile.printSpeed * 0.6)).toString(),
-    inner_wall_speed: (profile.innerWallSpeed || profile.printSpeed).toString(),
-    sparse_infill_speed: (profile.infillSpeed || Math.round(profile.printSpeed * 1.15)).toString(),
-    internal_solid_infill_speed: Math.round(profile.printSpeed * 0.95).toString(),
-    top_surface_speed: (profile.topSurfaceSpeed || Math.round(profile.printSpeed * 0.55)).toString(),
+    outer_wall_speed: (profile.outerWallSpeed || 200).toString(),
+    inner_wall_speed: (profile.innerWallSpeed || 300).toString(),
+    sparse_infill_speed: (profile.infillSpeed || 270).toString(),
+    internal_solid_infill_speed: Math.round((profile.printSpeed || 250) * 1.0).toString(),
+    top_surface_speed: (profile.topSurfaceSpeed || 200).toString(),
+    support_speed: '150',
+    support_interface_speed: '80',
+    bridge_speed: '50',
     travel_speed: (profile.travelSpeed || 500).toString(),
     initial_layer_speed: '50',
-    initial_layer_infill_speed: '95',
+    initial_layer_infill_speed: '105',
     default_acceleration: (profile.defaultAcceleration || 10000).toString(),
     outer_wall_acceleration: (profile.outerWallAcceleration || 5000).toString(),
-    inner_wall_acceleration: Math.round((profile.defaultAcceleration || 10000) * 0.8).toString(),
+    inner_wall_acceleration: '0',
 
     // 4. Support & Bed Adhesion
-    enable_support: profile.supportMode !== 'none' ? '1' : '0',
+    enable_support: enableSupportVal ? '1' : '0',
     support_type:
       profile.supportMode === 'tree'
         ? profile.supportPaintMode === 'paint_only'
@@ -241,54 +330,45 @@ export function generateBambuOrcaProfileJson(
     support_top_z_distance: (profile.supportTopZDistance ?? 0.2).toString(),
     support_bottom_z_distance: (profile.supportBottomZDistance ?? 0.2).toString(),
     support_object_xy_distance: (profile.supportXyDistanceMm ?? 0.35).toString(),
-    support_interface_spacing: (profile.supportInterfaceSpacingMm ?? 0.4).toString(),
-    tree_support_branch_diameter: (profile.supportBranchDiameter ?? 2.2).toString(),
-    tree_support_branch_angle: (profile.supportBranchAngle ?? 42).toString(),
+    support_interface_spacing: (profile.supportInterfaceSpacingMm ?? 0.5).toString(),
+    tree_support_branch_diameter: (profile.supportBranchDiameter ?? 2.0).toString(),
+    tree_support_branch_angle: (profile.supportBranchAngle ?? 45).toString(),
     tree_support_top_rate: (profile.treeTopRatePercent ?? 30).toString(),
     tree_support_branch_diameter_angle: (profile.treeBranchDiameterAngleDeg ?? 5).toString(),
+    tree_support_wall_count: '0',
     support_interface_top_layers: (profile.supportInterfaceLayers ?? 2).toString(),
     support_on_build_plate_only: profile.supportOnBuildPlateOnly !== false ? '1' : '0',
     brim_type: brimTypeBambu,
     brim_width: profile.brimEnabled ? (profile.brimWidthMm || 5).toString() : '0',
     raft_layers: (profile.raftLayers ?? 0).toString(),
 
-    // 5. Filament, Thermal, Cooling & Extrusion Arrays (Chuẩn Bambu Studio Project Config)
+    // 5. Filament, Thermal, Cooling & Extrusion Arrays (Chuẩn Bambu Studio v2 Project Config)
     nozzle_diameter: [nozzleDia],
     filament_type: [profile.material],
     filament_colour: [profile.materialColor],
+    filament_diameter: ['1.75'],
+    filament_density: [presets.filamentDensity],
+    filament_cost: [presets.filamentCostUsd],
+    filament_vendor: ['Bambu Lab'],
     nozzle_temperature: [profile.nozzleTemp.toString()],
-    nozzle_temperature_initial_layer: [(profile.nozzleTemp + 5).toString()],
+    nozzle_temperature_initial_layer: [profile.nozzleTemp.toString()],
     hot_plate_temp: [profile.bedTemp.toString()],
     hot_plate_temp_initial_layer: [profile.bedTemp.toString()],
     textured_plate_temp: [profile.bedTemp.toString()],
     textured_plate_temp_initial_layer: [profile.bedTemp.toString()],
     chamber_temperature: [(profile.chamberTemp ?? 35).toString()],
     fan_max_speed: [profile.coolingFanSpeed.toString()],
-    fan_min_speed: [Math.round(profile.coolingFanSpeed * 0.7).toString()],
+    fan_min_speed: [profile.coolingFanSpeed.toString()],
     additional_cooling_fan_speed: [(profile.auxFanSpeed ?? 70).toString()],
-    filament_max_volumetric_speed: [(profile.flowRateMm3s || 21).toString()],
+    filament_max_volumetric_speed: [(profile.flowRateMm3s || (nozzle <= 0.25 ? 4.5 : 21)).toString()],
     filament_flow_ratio: [(profile.flowRatio ?? 0.98).toString()],
     enable_pressure_advance: [(profile.pressureAdvance ?? 0.02) > 0 ? '1' : '0'],
     pressure_advance: [(profile.pressureAdvance ?? 0.02).toString()],
     filament_retraction_length: [(profile.retractionDistanceMm ?? 0.8).toString()],
-    filament_retraction_speed: [(profile.retractionSpeedMmS ?? 35).toString()],
+    filament_retraction_speed: [(profile.retractionSpeedMmS ?? 30).toString()],
     filament_z_hop: [(profile.zHopMm ?? 0.4).toString()],
 
-    // 6. Legacy nested filament & metadata block for universal compatibility
-    filament: {
-      type: profile.material,
-      color: profile.materialColor,
-      nozzle_diameter: nozzleDia,
-      nozzle_temperature: profile.nozzleTemp.toString(),
-      bed_temperature: profile.bedTemp.toString(),
-      chamber_temperature: (profile.chamberTemp ?? 35).toString(),
-      max_volumetric_speed: (profile.flowRateMm3s || 21).toString(),
-      flow_ratio: (profile.flowRatio ?? 0.98).toString(),
-      pressure_advance: (profile.pressureAdvance ?? 0.02).toString(),
-      retraction_length: (profile.retractionDistanceMm ?? 0.8).toString(),
-      retraction_speed: (profile.retractionSpeedMmS ?? 35).toString(),
-      z_hop: (profile.zHopMm ?? 0.4).toString(),
-    },
+    // 6. Metadata block
     metadata: {
       model_target: modelName,
       dimensions_mm: metrics.boundingBox.dimensions.map((d) => Math.round(d * 10) / 10),
@@ -522,10 +602,12 @@ export function download3MFProject(
     <metadata key="support_type" value="${profile.supportMode === 'tree' ? 'tree(auto)' : 'normal(auto)'}"/>
     <metadata key="support_style" value="${supportStyleBambu}"/>
     <metadata key="support_threshold_angle" value="${profile.supportAngleThreshold ?? 30}"/>
-    <metadata key="tree_support_branch_diameter" value="${profile.supportBranchDiameter ?? 2.2}"/>
-    <metadata key="tree_support_branch_angle" value="${profile.supportBranchAngle ?? 42}"/>
+    <metadata key="tree_support_branch_diameter" value="${profile.supportBranchDiameter ?? 2.0}"/>
+    <metadata key="tree_support_branch_angle" value="${profile.supportBranchAngle ?? 45}"/>
     <metadata key="support_top_z_distance" value="${profile.supportTopZDistance ?? 0.2}"/>
     <metadata key="support_bottom_z_distance" value="${profile.supportBottomZDistance ?? 0.2}"/>
+    <metadata key="support_object_xy_distance" value="${profile.supportXyDistanceMm ?? 0.35}"/>
+    <metadata key="support_interface_spacing" value="${profile.supportInterfaceSpacingMm ?? 0.5}"/>
     <metadata key="support_on_build_plate_only" value="${profile.supportOnBuildPlateOnly !== false ? '1' : '0'}"/>
 ${partsMeta
   .map(
@@ -546,7 +628,7 @@ ${partsMeta
 
   pushXmlStr(`<?xml version="1.0" encoding="UTF-8"?>
 <model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">
-  <metadata name="Application">BambuStudio-01.10.00.00</metadata>
+  <metadata name="Application">BambuStudio-02.00.00.50</metadata>
   <metadata name="BambuStudio:3mfVersion">1</metadata>
   <metadata name="Title">${safeName}</metadata>
   <resources>\n`);
@@ -651,7 +733,7 @@ ${settingsInstanceBlocks.join('\n')}
 <config>
   <header>
     <header_item key="X-BBL-Client-Type" value="slicer"/>
-    <header_item key="X-BBL-Client-Version" value="01.10.00.00"/>
+    <header_item key="X-BBL-Client-Version" value="02.00.00.50"/>
   </header>
   <plate>
     <metadata key="index" value="1"/>
@@ -673,12 +755,15 @@ ${settingsInstanceBlocks.join('\n')}
   <Default Extension="config" ContentType="text/plain" />
 </Types>`;
 
-  // Không nhúng Metadata/project_settings.config khuyết filament_density vì sẽ ghi đè hỏng máy in & cuộn nhựa (0.00g) của Bambu Studio.
-  // Toàn bộ thông số cắt lớp & Tree Support đã được gắn chuẩn vào Metadata/model_settings.config trên từng Object/Part!
+  const projectSettingsJson = generateBambuOrcaProfileJson(profile, metrics, safeName, {
+    enableSupportOverride: autoSupportInBambu,
+  });
+
   const zipFiles: Record<string, Uint8Array> = {
     '_rels/.rels': strToU8(relsXml),
     '[Content_Types].xml': strToU8(contentTypesXml),
     '3D/3dmodel.model': modelBytes,
+    'Metadata/project_settings.config': strToU8(projectSettingsJson),
     'Metadata/model_settings.config': strToU8(modelSettingsXml),
     'Metadata/slice_info.config': strToU8(sliceInfoXml),
   };

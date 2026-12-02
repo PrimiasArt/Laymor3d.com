@@ -46,26 +46,27 @@ export function computeSlicingMetrics(
   const effectiveSolidFraction = Math.min(0.95, Math.max(0.08, shellFactor + infillFactor + supportFactor + brimFactor));
   const solidVolumeCm3 = boundingVolumeCm3 * 0.45 * effectiveSolidFraction;
 
-  // Khối lượng riêng của vật liệu (g/cm³)
+  // Khối lượng riêng của vật liệu chuẩn Bambu Lab (g/cm³)
   const densityMap: { [key in ISimulationProfile['material']]: number } = {
-    PLA: 1.24,
-    'PLA-CF': 1.28,
+    PLA: 1.26,
+    'PLA-CF': 1.22,
     PETG: 1.27,
-    ABS: 1.04,
+    ABS: 1.05,
     TPU: 1.21,
     ASA: 1.07,
-    'PA-CF': 1.22,
+    'PA-CF': 1.18,
   };
-  const density = densityMap[profile.material] || 1.24;
+  const density = densityMap[profile.material] || 1.26;
   const estimatedFilamentGrams = Number(Math.max(2, solidVolumeCm3 * density).toFixed(1));
 
-  // Tính toán thời gian in (giây)
-  // Chiều dài sợi nhựa đùn (mm) = Thể tích (mm³) / tiết diện sợi 1.75mm (2.405 mm²)
-  const totalExtrusionLengthMm = (solidVolumeCm3 * 1000) / 2.405;
-  const averageSpeedMmS = profile.printSpeed * 0.55; // Có tính đến gia tốc và giảm tốc ở góc
-  const extrusionTimeSec = totalExtrusionLengthMm / averageSpeedMmS;
-  const layerChangeOverheadSec = totalLayers * 0.8; // Thời gian nâng hạ trục Z và lau đầu phun
-  const heatUpOverheadSec = 75; // Thời gian gia nhiệt bàn in & đầu phun
+  // Tính toán thời gian in dự phóng (giây) dựa trên chiều dài đường đùn thực tế tại đầu phun
+  const nozzleW = Math.max(0.2, profile.lineWidth || (profile.nozzleDiameter || 0.4) * 1.05);
+  const layerH = Math.max(0.05, profile.layerHeight || 0.2);
+  const totalNozzlePathMm = (solidVolumeCm3 * 1000) / Math.max(0.01, nozzleW * layerH);
+  const averageSpeedMmS = Math.max(25, (profile.printSpeed || 250) * 0.52);
+  const extrusionTimeSec = totalNozzlePathMm / averageSpeedMmS;
+  const layerChangeOverheadSec = totalLayers * 0.8;
+  const heatUpOverheadSec = 360;
 
   const estimatedPrintTimeSec = Math.max(120, Math.round(extrusionTimeSec + layerChangeOverheadSec + heatUpOverheadSec));
 

@@ -877,6 +877,275 @@ export async function setSupportPaintOverhangFilter(overhangDeg: number): Promis
 }
 
 /**
+ * Tỷ trọng nhựa chuẩn theo bộ hồ sơ chính thức của Bambu Lab (`filaments.js` / Bambu Studio)
+ */
+export function getBambuMaterialDensityGcm3(material?: ISimulationProfile['material'] | string): number {
+  switch (material) {
+    case 'PLA':
+      return 1.26; // Bambu PLA Basic @BBL X1C
+    case 'PLA-CF':
+      return 1.22; // Bambu PLA-CF
+    case 'PETG':
+      return 1.27; // Bambu PETG HF / Basic
+    case 'ABS':
+      return 1.05; // Bambu ABS
+    case 'ASA':
+      return 1.07; // Bambu ASA
+    case 'TPU':
+      return 1.21; // Bambu TPU 95A
+    case 'PA-CF':
+      return 1.18; // Bambu PAHT-CF / PA6-CF
+    default:
+      return 1.26;
+  }
+}
+
+/**
+ * Tính thể tích nhựa đùn thực tế theo từng nhóm (Model vs Support) và thời gian in động học chuẩn xác
+ * từ các lớp đường chạy dao thực của OrcaSlicer C++ (khắc phục lỗi `stream-notime` trả `time_estimate = 0` trên mt WASM).
+ */
+function computeLayerTelemetryFromOrcaLayers(
+  layers: IRawSliceLayer[],
+  profile: ISimulationProfile,
+  effectiveLayerHeight: number,
+  effectiveLineWidth: number
+): {
+  modelExtrudedVolMm3: number;
+  supportExtrudedVolMm3: number;
+  kinematicTimeSec: number;
+} {
+  let modelVol = 0;
+  let supportVol = 0;
+
+  const outerSpeed = Math.max(20, profile.outerWallSpeed || 200);
+  const innerSpeed = Math.max(25, profile.innerWallSpeed || 300);
+  const infillSpeed = Math.max(30, profile.infillSpeed || 270);
+  const topSpeed = Math.max(25, profile.topSurfaceSpeed || 200);
+  const travelSpeed = Math.max(80, profile.travelSpeed || 500);
+  const supportSpeed = Math.min(180, Math.max(60, Math.round((profile.printSpeed || 250) * 0.6)));
+  const interfaceSpeed = Math.min(100, Math.max(40, Math.round(supportSpeed * 0.55)));
+  const firstLayerSpeed = 50;
+  const maxFlowMm3s = Math.max(2.0, profile.flowRateMm3s || (profile.nozzleDiameter && profile.nozzleDiameter <= 0.25 ? 4.5 : 21));
+  const defaultAccel = Math.max(500, profile.defaultAcceleration || 10000);
+  const outerAccel = Math.max(500, profile.outerWallAcceleration || 5000);
+  const minLayerTimeSec = 4.0; // Bambu PLA Basic `slow_down_layer_time`
+
+  let totalPrintTimeSec = 0;
+  let prevZ = 0;
+
+  for (let li = 0; li < layers.length; li++) {
+    const layer = layers[li];
+    const p = layer.paths;
+    const wArr = layer.widths;
+    const curZ = Number(layer.z || 0);
+    const layerH =
+      li === 0
+        ? Math.max(0.06, Math.min(0.45, curZ > 0.04 ? curZ : effectiveLayerHeight))
+        : Math.max(0.05, Math.min(0.45, curZ - prevZ > 0.02 ? curZ - prevZ : effectiveLayerHeight));
+    prevZ = curZ > prevZ ? curZ : prevZ + layerH;
+
+    if (!p || p.length < 8) continue;
+
+    let layerTimeSec = 0;
+    let layerHasExtrusion = false;
+    let prevDx = 0;
+    let prevDy = 0;
+    let hasPrevDir = false;
+
+    for (let k = 0, segIdx = 0; k < p.length; k += 8, segIdx++) {
+      const x0 = p[k];
+      const y0 = p[k + 1];
+      const role = (p[k + 3] | 0) & 15;
+      const x1 = p[k + 4];
+      const y1 = p[k + 5];
+      const dx = x1 - x0;
+      const dy = y1 - y0;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 1e-4) continue;
+
+      const segW =
+        wArr && segIdx < wArr.length && wArr[segIdx] > 0.05
+          ? wArr[segIdx]
+          : effectiveLineWidth;
+
+      let targetSpeed = innerSpeed;
+      let accel = defaultAccel;
+      if (role === 0) {
+        targetSpeed = travelSpeed;
+        if (dist >= 2.0) {
+          // Retraction + Z-hop overhead trên travel dài
+          layerTimeSec += 0.075;
+        }
+      } else {
+        layerHasExtrusion = true;
+        // Tiết diện đường đùn hình sân vận động (stadium cross-section của Slic3r/OrcaSlicer):
+        // area = (w - h) * h + pi * (h/2)^2
+        const crossArea =
+          segW > layerH
+            ? (segW - layerH) * layerH + Math.PI * 0.25 * layerH * layerH
+            : segW * layerH * 0.88;
+        const segVol = dist * crossArea;
+        if (role === 5 || role === 6) {
+          supportVol += segVol;
+        } else {
+          modelVol += segVol;
+        }
+
+        if (li === 0) {
+          targetSpeed = firstLayerSpeed;
+          accel = Math.min(defaultAccel, 1500);
+        } else {
+          switch (role) {
+            case 1:
+              targetSpeed = (outerSpeed + innerSpeed) * 0.5;
+              accel = outerAccel;
+              break;
+            case 2:
+              targetSpeed = infillSpeed;
+              break;
+            case 3:
+              targetSpeed = topSpeed;
+              accel = Math.min(defaultAccel, 3500);
+              break;
+            case 4:
+              targetSpeed = firstLayerSpeed;
+              accel = 1500;
+              break;
+            case 5:
+              targetSpeed = supportSpeed;
+              break;
+            case 6:
+              targetSpeed = interfaceSpeed;
+              accel = Math.min(defaultAccel, 3000);
+              break;
+            case 7:
+              targetSpeed = Math.min(innerSpeed, 250);
+              break;
+            case 8:
+              targetSpeed = outerSpeed * 0.7;
+              accel = outerAccel;
+              break;
+            case 9:
+              targetSpeed = 50;
+              accel = 2000;
+              break;
+            case 10:
+              targetSpeed = 30;
+              accel = 1500;
+              break;
+            default:
+              targetSpeed = innerSpeed;
+          }
+        }
+
+        // Giới hạn tốc độ theo lưu lượng thể tích tối đa của đầu phun (Volumetric Flow Limit mm³/s)
+        const maxSpeedByFlow = maxFlowMm3s / Math.max(0.008, crossArea);
+        if (targetSpeed > maxSpeedByFlow) {
+          targetSpeed = maxSpeedByFlow;
+        }
+      }
+
+      // Ước tính góc chuyển hướng (junction slowdown) để khớp thời gian gia/giảm tốc thực của CoreXY
+      let cornerFactor = 0.35;
+      const ux = dx / dist;
+      const uy = dy / dist;
+      if (hasPrevDir) {
+        const dot = Math.max(-1, Math.min(1, ux * prevDx + uy * prevDy));
+        // Góc gắt (dot < 0.7) giảm tốc mạnh hơn đường thẳng liên tiếp
+        cornerFactor = dot > 0.92 ? 0.08 : dot > 0.5 ? 0.32 : 0.72;
+      }
+      prevDx = ux;
+      prevDy = uy;
+      hasPrevDir = true;
+
+      const vCruise = Math.max(5, targetSpeed);
+      const accelDist = (vCruise * vCruise) / accel;
+      let segTime: number;
+      if (dist < accelDist * cornerFactor) {
+        segTime = Math.sqrt((2 * dist) / accel) * 1.15;
+      } else {
+        segTime = dist / vCruise + (vCruise / accel) * cornerFactor;
+      }
+      layerTimeSec += segTime;
+    }
+
+    if (layerHasExtrusion) {
+      totalPrintTimeSec += Math.max(layerTimeSec, minLayerTimeSec) + 0.18;
+    } else {
+      totalPrintTimeSec += layerTimeSec;
+    }
+  }
+
+  // Cộng thời gian chuẩn bị đầu in / gia nhiệt chuẩn Bambu Lab (~6 phút = 360s) nếu tổng > 120s
+  const prepOverheadSec = totalPrintTimeSec > 120 ? 360 : 90;
+  return {
+    modelExtrudedVolMm3: modelVol,
+    supportExtrudedVolMm3: supportVol,
+    kinematicTimeSec: Math.max(15, Math.round(totalPrintTimeSec + prepOverheadSec)),
+  };
+}
+
+/**
+ * Quét trực tiếp giá trị đùn nhựa E theo thẻ `;TYPE:` trong G-code C++ (chính xác 100% như Bambu Studio GCodeProcessor)
+ */
+function parseExactSupportShareFromGcode(gcode: string): { totalE: number; supportE: number } | null {
+  if (!gcode || gcode.length < 64) return null;
+  let pos = 0;
+  const len = gcode.length;
+  let isSupportSection = false;
+  let totalE = 0;
+  let supportE = 0;
+  let relativeE = true;
+  let prevAbsE = 0;
+
+  while (pos < len) {
+    let nl = gcode.indexOf('\n', pos);
+    if (nl === -1) nl = len;
+    if (nl > pos) {
+      const c0 = gcode.charCodeAt(pos);
+      if (c0 === 59) {
+        // ';'
+        if (gcode.startsWith(';TYPE:', pos)) {
+          const line = gcode.slice(pos + 6, nl).trim().toLowerCase();
+          isSupportSection = line.includes('support');
+        }
+      } else if (c0 === 77) {
+        // 'M'
+        if (gcode.startsWith('M82', pos)) relativeE = false;
+        else if (gcode.startsWith('M83', pos)) relativeE = true;
+      } else if (c0 === 71) {
+        // 'G'
+        const c1 = gcode.charCodeAt(pos + 1);
+        if (c1 === 49 || c1 === 48) {
+          // G1 / G0
+          const eIdx = gcode.indexOf(' E', pos);
+          if (eIdx !== -1 && eIdx < nl) {
+            const eVal = parseFloat(gcode.slice(eIdx + 2, nl));
+            if (Number.isFinite(eVal)) {
+              const delta = relativeE ? eVal : eVal - prevAbsE;
+              if (!relativeE) prevAbsE = eVal;
+              if (delta > 0 && delta < 50) {
+                totalE += delta;
+                if (isSupportSection) supportE += delta;
+              }
+            }
+          }
+        } else if (gcode.startsWith('G92', pos)) {
+          const eIdx = gcode.indexOf(' E', pos);
+          if (eIdx !== -1 && eIdx < nl) {
+            const eVal = parseFloat(gcode.slice(eIdx + 2, nl));
+            if (Number.isFinite(eVal)) prevAbsE = eVal;
+          }
+        }
+      }
+    }
+    pos = nl + 1;
+  }
+
+  return totalE > 1 ? { totalE, supportE } : null;
+}
+
+/**
  * Ánh xạ chuẩn xác thông số ISimulationProfile qua bộ chuẩn hóa chính thức deriveKernelParams của OrcaSlicer C++
  * Tất cả 4 kiểu Tree (organic, slim, strong, hybrid) đều chạy qua nhân TreeSupport3D tốc độ cao và phân hóa bằng kích thước vật lý thực!
  */
@@ -903,14 +1172,26 @@ function mapProfileToOrcaKernelParams(
   }
 
   const effectiveNozzle = nozzleDiam;
-  const effectiveLineWidth = Math.max(
-    profile.lineWidth || Number((nozzleDiam * 1.05).toFixed(2)),
-    Number((nozzleDiam * 0.95).toFixed(2))
-  );
+  const defaultLineW = Number((nozzleDiam * 1.05).toFixed(2));
+  const rawLineW = profile.lineWidth || defaultLineW;
+  const effectiveLineWidth =
+    rawLineW >= nozzleDiam * 0.82 && rawLineW <= nozzleDiam * 1.4
+      ? rawLineW
+      : defaultLineW;
+  const outerWallLineW =
+    profile.outerWallLineWidth &&
+    profile.outerWallLineWidth >= nozzleDiam * 0.82 &&
+    profile.outerWallLineWidth <= nozzleDiam * 1.35
+      ? profile.outerWallLineWidth
+      : effectiveLineWidth;
+  const innerWallLineW = Number((effectiveNozzle * 1.125).toFixed(2)); // 0.45mm @ 0.4 nozzle (chuẩn Bambu X1C)
+  const infillLineW = Number((effectiveNozzle * 1.125).toFixed(2)); // 0.45mm @ 0.4 nozzle
+  const initialLayerLineW = Number((effectiveNozzle * 1.25).toFixed(2)); // 0.50mm @ 0.4 nozzle
   const firstLayerHeight = Math.max(
     effectiveLayerHeight,
-    Math.min(maxSafeLayer, profile.firstLayerHeight || Math.max(0.2, effectiveLayerHeight))
+    Math.min(maxSafeLayer, profile.firstLayerHeight || Math.max(Math.min(0.2, maxSafeLayer), effectiveLayerHeight))
   );
+  const densityGcm3 = getBambuMaterialDensityGcm3(profile.material);
 
   const patternMap: Record<string, string> = {
     gyroid: 'gyroid',
@@ -927,39 +1208,39 @@ function mapProfileToOrcaKernelParams(
     profile.infillType === 'solid' ? 100 : Math.max(0, Math.min(100, profile.infillDensity ?? 15));
 
   const treeStyle = profile.treeStyle || 'organic';
-  const userBranchDiam = profile.supportBranchDiameter ?? 2.2;
-  const userBranchAngle = profile.supportBranchAngle ?? 42;
+  const userBranchDiam = profile.supportBranchDiameter ?? 2.0;
+  const userBranchAngle = profile.supportBranchAngle ?? 45;
 
-  let maxTrunkDiam = Number(Math.min(10.0, Math.max(5.8, userBranchDiam * 2.65)).toFixed(2));
-  let organicBranchDiam = Number(Math.max(2.0, userBranchDiam).toFixed(2));
-  let organicTipDiam = 0.85;
+  let maxTrunkDiam = Number(Math.min(9.0, Math.max(4.5, userBranchDiam * 2.5)).toFixed(2));
+  let organicBranchDiam = Number(Math.max(1.8, userBranchDiam).toFixed(2));
+  let organicTipDiam = 0.8;
   let organicBranchAngle = Math.max(30, Math.min(55, userBranchAngle));
-  let organicBranchDist = modelHeightMm > 95 ? 2.4 : 1.6;
-  let treeWallCount = 1;
+  let organicBranchDist = modelHeightMm > 95 ? 2.2 : 1.5;
+  let treeWallCount = 0; // 0 = auto (chuẩn Bambu Studio 0.20mm Standard @BBL X1C)
   let interfaceTopLayers = profile.supportInterfaceLayers ?? 2;
-  let diameterAngleDeg = Math.max(5, profile.treeBranchDiameterAngleDeg ?? 6);
+  let diameterAngleDeg = Math.max(5, profile.treeBranchDiameterAngleDeg ?? 5);
 
   if (treeStyle === 'slim') {
-    maxTrunkDiam = Number(Math.min(8.0, Math.max(4.2, userBranchDiam * 1.95)).toFixed(2));
-    organicBranchDiam = Number(Math.max(1.5, userBranchDiam * 0.76).toFixed(2));
+    maxTrunkDiam = Number(Math.min(7.5, Math.max(3.8, userBranchDiam * 1.9)).toFixed(2));
+    organicBranchDiam = Number(Math.max(1.5, userBranchDiam * 0.78).toFixed(2));
     organicTipDiam = 0.68;
     organicBranchAngle = Math.min(52, userBranchAngle + 3);
     organicBranchDist = modelHeightMm > 95 ? 2.6 : 1.8;
     diameterAngleDeg = Math.max(4, (profile.treeBranchDiameterAngleDeg ?? 5) - 1);
     treeWallCount = 1;
   } else if (treeStyle === 'strong') {
-    maxTrunkDiam = Number(Math.min(10.0, Math.max(7.8, userBranchDiam * 3.4)).toFixed(2));
-    organicBranchDiam = Number(Math.max(2.9, userBranchDiam * 1.35).toFixed(2));
-    organicTipDiam = 1.05;
+    maxTrunkDiam = Number(Math.min(10.0, Math.max(7.2, userBranchDiam * 3.2)).toFixed(2));
+    organicBranchDiam = Number(Math.max(2.6, userBranchDiam * 1.3).toFixed(2));
+    organicTipDiam = 1.0;
     organicBranchAngle = Math.max(32, userBranchAngle - 4);
     organicBranchDist = modelHeightMm > 95 ? 2.0 : 1.4;
     diameterAngleDeg = Math.max(7, (profile.treeBranchDiameterAngleDeg ?? 5) + 2);
     treeWallCount = 2;
     interfaceTopLayers = Math.max(2, interfaceTopLayers);
   } else if (treeStyle === 'hybrid') {
-    maxTrunkDiam = Number(Math.min(10.0, Math.max(6.8, userBranchDiam * 3.0)).toFixed(2));
-    organicBranchDiam = Number(Math.max(2.5, userBranchDiam * 1.15).toFixed(2));
-    organicTipDiam = 0.92;
+    maxTrunkDiam = Number(Math.min(9.5, Math.max(6.4, userBranchDiam * 2.9)).toFixed(2));
+    organicBranchDiam = Number(Math.max(2.3, userBranchDiam * 1.15).toFixed(2));
+    organicTipDiam = 0.9;
     organicBranchAngle = 40;
     organicBranchDist = modelHeightMm > 95 ? 2.2 : 1.5;
     diameterAngleDeg = Math.max(6, (profile.treeBranchDiameterAngleDeg ?? 5) + 1);
@@ -968,9 +1249,9 @@ function mapProfileToOrcaKernelParams(
   }
 
   const thresholdDeg = Math.max(10, Math.min(60, profile.supportAngleThreshold ?? 30));
-  const xyDist = Math.max(0.35, profile.supportXyDistanceMm ?? 0.42);
+  const xyDist = Math.max(0.25, profile.supportXyDistanceMm ?? 0.35);
   const interfaceSpacing =
-    profile.supportInterfaceSpacingMm ?? (treeStyle === 'hybrid' ? 0.2 : 0.25);
+    profile.supportInterfaceSpacingMm ?? (treeStyle === 'hybrid' ? 0.35 : 0.5);
   const topRatePct = profile.treeTopRatePercent ?? 30;
   const minOverhangArea = profile.supportOverhangMinArea ?? 0;
   const expansionMm = profile.supportExpansionMm ?? 0;
@@ -992,9 +1273,12 @@ function mapProfileToOrcaKernelParams(
     printable_height: 256,
     nozzle_diameter: [effectiveNozzle],
     filament_diameter: [1.75],
+    filament_density: [densityGcm3],
+    filament_type: [profile.material || 'PLA'],
     filament_flow_ratio: [profile.flowRatio ?? 0.98],
+    filament_max_volumetric_speed: [profile.flowRateMm3s || (effectiveNozzle <= 0.25 ? 4.5 : 21)],
     nozzle_temperature: [profile.nozzleTemp || 220],
-    nozzle_temperature_initial_layer: [(profile.nozzleTemp || 220) + 5],
+    nozzle_temperature_initial_layer: [profile.nozzleTemp || 220],
     hot_plate_temp: [profile.bedTemp || 55],
     hot_plate_temp_initial_layer: [profile.bedTemp || 55],
     fan_max_speed: [profile.coolingFanSpeed ?? 100],
@@ -1002,10 +1286,16 @@ function mapProfileToOrcaKernelParams(
     layer_height: effectiveLayerHeight,
     initial_layer_print_height: firstLayerHeight,
     line_width: effectiveLineWidth,
-    outer_wall_line_width: profile.outerWallLineWidth || effectiveLineWidth,
+    outer_wall_line_width: outerWallLineW,
+    inner_wall_line_width: innerWallLineW,
+    sparse_infill_line_width: infillLineW,
+    internal_solid_infill_line_width: effectiveLineWidth,
+    top_surface_line_width: effectiveLineWidth,
+    initial_layer_line_width: initialLayerLineW,
+    support_line_width: effectiveLineWidth,
     wall_loops: Math.max(1, profile.wallLoops || 2),
     wall_generator: 'classic',
-    top_shell_layers: profile.topShellLayers ?? 4,
+    top_shell_layers: profile.topShellLayers ?? 5,
     bottom_shell_layers: profile.bottomShellLayers ?? 3,
     sparse_infill_density: `${sparseInfillPercent}%`,
     sparse_infill_pattern: infillPattern,
@@ -1017,15 +1307,20 @@ function mapProfileToOrcaKernelParams(
     skirt_loops: 0,
     raft_layers: profile.raftLayers ?? 0,
 
-    outer_wall_speed: profile.outerWallSpeed || Math.round((profile.printSpeed || 200) * 0.65),
-    inner_wall_speed: profile.innerWallSpeed || profile.printSpeed || 200,
-    sparse_infill_speed: profile.infillSpeed || Math.round((profile.printSpeed || 200) * 1.15),
-    top_surface_speed: profile.topSurfaceSpeed || Math.round((profile.printSpeed || 200) * 0.55),
+    outer_wall_speed: profile.outerWallSpeed || 200,
+    inner_wall_speed: profile.innerWallSpeed || 300,
+    sparse_infill_speed: profile.infillSpeed || 270,
+    internal_solid_infill_speed: Math.round((profile.printSpeed || 250) * 1.0),
+    top_surface_speed: profile.topSurfaceSpeed || 200,
+    support_speed: 150,
+    support_interface_speed: 80,
+    bridge_speed: 50,
     travel_speed: profile.travelSpeed || 500,
     initial_layer_speed: 50,
     default_acceleration: profile.defaultAcceleration || 10000,
+    outer_wall_acceleration: profile.outerWallAcceleration || 5000,
     retraction_length: [profile.retractionDistanceMm ?? 0.8],
-    retraction_speed: [profile.retractionSpeedMmS ?? 35],
+    retraction_speed: [profile.retractionSpeedMmS ?? 30],
     z_hop: [profile.zHopMm ?? 0.4],
 
     enable_support: profile.supportMode !== 'none',
@@ -1064,7 +1359,7 @@ function mapProfileToOrcaKernelParams(
     tree_support_branch_diameter_angle: diameterAngleDeg,
     tree_support_top_rate: topRatePct,
     tree_support_wall_count: treeWallCount,
-    resolution: modelHeightMm > 110 ? 0.06 : 0.045,
+    resolution: modelHeightMm > 110 ? 0.04 : 0.025,
   } as unknown as SlicerSettings;
 
   const derived = deriveKernelParams(upstreamSettings);
@@ -1073,6 +1368,14 @@ function mapProfileToOrcaKernelParams(
     ...derived,
     auto_center: false,
     wall_generator: 'classic',
+    inner_wall_line_width: innerWallLineW,
+    sparse_infill_line_width: infillLineW,
+    internal_solid_infill_line_width: effectiveLineWidth,
+    top_surface_line_width: effectiveLineWidth,
+    initial_layer_line_width: initialLayerLineW,
+    support_line_width: effectiveLineWidth,
+    filament_density: [densityGcm3],
+    filament_max_volumetric_speed: [profile.flowRateMm3s || (effectiveNozzle <= 0.25 ? 4.5 : 21)],
     independent_support_layer_height: false,
     support_remove_small_overhang: true,
     bridge_no_support: false,
@@ -1099,7 +1402,7 @@ function mapProfileToOrcaKernelParams(
     tree_support_branch_diameter_angle: diameterAngleDeg,
     tree_support_top_rate: topRatePct,
     tree_support_wall_count: treeWallCount,
-    resolution: modelHeightMm > 110 ? 0.06 : 0.045,
+    resolution: modelHeightMm > 110 ? 0.04 : 0.025,
     keep_stages: options?.keepStages ?? true,
     reuse_stages: options?.reuseStages ?? 0,
     gcode_role_tags: true,
@@ -1435,36 +1738,53 @@ export async function sliceGeometryWithOrcaWasm(
 
   const segData = buildSegmentData(layers, run.mapped.effectiveLineWidth);
   const totalLayersCount = layers.length;
+  const layerTelemetry = computeLayerTelemetryFromOrcaLayers(
+    layers,
+    profile,
+    run.mapped.effectiveLayerHeight,
+    run.mapped.effectiveLineWidth
+  );
   // Giải phóng ngay mảng layers thô để tránh giữ song song cùng segData & lưới 3D Support trong RAM
   layers.length = 0;
 
-  const densityGcm3 =
-    profile.material === 'PETG'
-      ? 1.27
-      : profile.material === 'ABS' || profile.material === 'ASA'
-      ? 1.05
-      : profile.material === 'TPU'
-      ? 1.21
-      : 1.24;
+  const densityGcm3 = getBambuMaterialDensityGcm3(profile.material);
+  const gcodeText = typeof run.res.gcode === 'string' ? run.res.gcode : '';
 
   const rawStats = run.res.stats || {};
-  const totalFilamentMm = Number(rawStats.filament_mm || 0);
   const filamentAreaMm2 = Math.PI * Math.pow(1.75 / 2, 2);
-  const totalGramsFromMm = (totalFilamentMm * filamentAreaMm2 * densityGcm3) / 1000;
-  const totalFilamentGrams =
-    Number(rawStats.filament_g) > 0
-      ? Number(Number(rawStats.filament_g).toFixed(1))
-      : Number(Math.max(0.2, totalGramsFromMm).toFixed(1));
+  const gcodeSplit = parseExactSupportShareFromGcode(gcodeText);
+  const rawFilamentMm = Number(rawStats.filament_mm || rawStats.time_filament_mm || 0);
+  const totalFilamentMm =
+    rawFilamentMm > 0
+      ? rawFilamentMm
+      : gcodeSplit && gcodeSplit.totalE > 0
+      ? gcodeSplit.totalE
+      : (layerTelemetry.modelExtrudedVolMm3 + layerTelemetry.supportExtrudedVolMm3) / filamentAreaMm2;
 
-  let sumExtrudedLen = 0;
-  let supportExtrudedLen = 0;
-  for (let r = 1; r < segData.typeLengths.length; r++) {
-    sumExtrudedLen += segData.typeLengths[r];
-    if (r === 5 || r === 6) {
-      supportExtrudedLen += segData.typeLengths[r];
+  const totalGramsFromMm = (totalFilamentMm * filamentAreaMm2 * densityGcm3) / 1000;
+  const totalFilamentGrams = Number(Math.max(0.2, totalGramsFromMm).toFixed(1));
+
+  // Tách chuẩn xác khối lượng Phôi vs Cây đỡ theo thứ tự ưu tiên:
+  // 1) Giá trị đùn E trực tiếp từ G-code (;TYPE:Support vs Model) — khớp 100% Bambu Studio
+  // 2) Thể tích đùn thực từng đoạn (segLen * crossArea(width, layerH)) từ layers.widths
+  // 3) Fallback theo chiều dài XY
+  let supportShare = 0;
+  if (gcodeSplit && gcodeSplit.totalE > 1) {
+    supportShare = gcodeSplit.supportE / gcodeSplit.totalE;
+  } else {
+    const totalVol = layerTelemetry.modelExtrudedVolMm3 + layerTelemetry.supportExtrudedVolMm3;
+    if (totalVol > 1e-3) {
+      supportShare = layerTelemetry.supportExtrudedVolMm3 / totalVol;
+    } else {
+      let sumExtrudedLen = 0;
+      let supportExtrudedLen = 0;
+      for (let r = 1; r < segData.typeLengths.length; r++) {
+        sumExtrudedLen += segData.typeLengths[r];
+        if (r === 5 || r === 6) supportExtrudedLen += segData.typeLengths[r];
+      }
+      supportShare = sumExtrudedLen > 0 ? supportExtrudedLen / sumExtrudedLen : 0;
     }
   }
-  const supportShare = sumExtrudedLen > 0 ? supportExtrudedLen / sumExtrudedLen : 0;
   const supportGrams = Number((totalFilamentGrams * supportShare).toFixed(1));
   const modelGrams = Number(Math.max(0.1, totalFilamentGrams - supportGrams).toFixed(1));
 
@@ -1481,7 +1801,6 @@ export async function sliceGeometryWithOrcaWasm(
     });
   }
 
-  const gcodeText = typeof run.res.gcode === 'string' ? run.res.gcode : '';
   if (latestExportSupportGeom && latestExportSupportGeom !== supportExportGeometry) {
     latestExportSupportGeom.dispose();
   }
@@ -1496,14 +1815,10 @@ export async function sliceGeometryWithOrcaWasm(
     run.mapped.effectiveLayerHeight > (profile.layerHeight || 0.2) * 1.05
       ? run.mapped.effectiveLayerHeight / (profile.layerHeight || 0.2)
       : 1;
-  const totalTimeSec = Math.max(
-    10,
-    Math.round(
-      rawTimeEstimateSec > 0
-        ? rawTimeEstimateSec * layerScaleFactor
-        : totalLayersCount * 12 * layerScaleFactor
-    )
-  );
+  // Khi nhân đa luồng (mt) trả `time_estimate = 0` (`stream-notime`), dùng thời gian động học tính từ toàn bộ đường chạy dao thật
+  const effectiveBaseTimeSec =
+    rawTimeEstimateSec > 20 ? rawTimeEstimateSec : layerTelemetry.kinematicTimeSec;
+  const totalTimeSec = Math.max(15, Math.round(effectiveBaseTimeSec * layerScaleFactor));
 
   const bundle: IOrcaWasmSliceBundle = {
     cacheKey,

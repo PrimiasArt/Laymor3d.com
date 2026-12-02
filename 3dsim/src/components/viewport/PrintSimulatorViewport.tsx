@@ -37,6 +37,7 @@ import {
   clearAllSupportPaint,
   setSupportPaintOverhangFilter,
   getSupportPaintOverlay,
+  getBambuMaterialDensityGcm3,
   type IOrcaWasmSliceBundle,
   type IOrcaWasmSliceStats,
   type SupportPaintRole,
@@ -2189,7 +2190,11 @@ export function PrintSimulatorViewport({
   const modelGrams = orcaSliceBundle
     ? orcaSliceBundle.stats.modelGrams
     : Number(Math.max(0.8, totalGrams - supportGrams).toFixed(1));
-  const totalMeters = Number((totalGrams / 2.98).toFixed(1));
+  const gramsPerMeter = Math.PI * 0.875 * 0.875 * getBambuMaterialDensityGcm3(profile.material);
+  const totalMeters =
+    orcaSliceBundle && orcaSliceBundle.stats.filamentMm > 0
+      ? Number((orcaSliceBundle.stats.filamentMm / 1000).toFixed(2))
+      : Number((totalGrams / gramsPerMeter).toFixed(1));
   const currentZMm = (simulationState.currentProgress * slicingMetrics.boundingBox.dimensions[1]).toFixed(2);
   const layerPercent =
     simulationState.totalLayers > 1
