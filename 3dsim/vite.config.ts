@@ -31,10 +31,39 @@ function orcaWorkerManifestPlugin(): Plugin {
   };
 }
 
+function capWasmPthreadPoolPlugin(): Plugin {
+  const MAX_PTHREADS = 8;
+  const patchPthreadCount = (code: string) => {
+    if (!code.includes('hardwareConcurrency') || code.includes(`||4,${MAX_PTHREADS})`)) return null;
+    let patched = code.replace(
+      /typeof navigator\s*!==\s*["']undefined["']\s*&&\s*navigator\.hardwareConcurrency\s*\|\|\s*4/g,
+      `Math.min((typeof navigator!=="undefined"&&navigator.hardwareConcurrency)||4,${MAX_PTHREADS})`
+    );
+    patched = patched.replace(
+      /navigator\["hardwareConcurrency"\]/g,
+      `Math.min(navigator["hardwareConcurrency"]||4,${MAX_PTHREADS})`
+    );
+    return patched !== code ? patched : null;
+  };
+  return {
+    name: 'cap-wasm-pthread-pool',
+    transform(code, id) {
+      if (!id.includes('slicer_core.mt')) return null;
+      const patched = patchPthreadCount(code);
+      return patched ? { code: patched, map: null } : null;
+    },
+    renderChunk(code, chunk) {
+      if (!chunk.fileName.includes('slicer_core.mt')) return null;
+      const patched = patchPthreadCount(code);
+      return patched ? { code: patched, map: null } : null;
+    },
+  };
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   base: '/3dsim/',
-  plugins: [react(), tailwindcss(), slicerBridgePlugin(), orcaWorkerManifestPlugin()],
+  plugins: [react(), tailwindcss(), capWasmPthreadPoolPlugin(), slicerBridgePlugin(), orcaWorkerManifestPlugin()],
   css: {
     postcss: {
       plugins: [],
@@ -49,6 +78,7 @@ export default defineConfig({
   },
   worker: {
     format: 'es',
+    plugins: () => [capWasmPthreadPoolPlugin()],
   },
   build: {
     target: 'es2022',

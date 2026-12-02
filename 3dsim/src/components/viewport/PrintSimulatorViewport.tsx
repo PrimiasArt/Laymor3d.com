@@ -309,12 +309,18 @@ export function PrintSimulatorViewport({
     mesh.visible = true;
   };
 
+  const wasPaintModeOpenRef = useRef<boolean>(false);
+
   useEffect(() => {
     if (!isPaintModeOpen) {
       if (paintFillPreviewMeshRef.current) paintFillPreviewMeshRef.current.visible = false;
-      previewSupportFillUnderCursor({ tool: 'smart', clear: true }).catch(() => {});
+      if (wasPaintModeOpenRef.current) {
+        wasPaintModeOpenRef.current = false;
+        previewSupportFillUnderCursor({ tool: 'smart', clear: true }).catch(() => {});
+      }
       return;
     }
+    wasPaintModeOpenRef.current = true;
 
     let cancelled = false;
     setPaintStatusLabel('Đang chuẩn bị lưới C++ Paint...');

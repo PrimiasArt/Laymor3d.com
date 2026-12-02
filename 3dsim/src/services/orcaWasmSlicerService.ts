@@ -147,6 +147,8 @@ export function clearOrcaWasmCaches(resetWorkerHeap: boolean = false): void {
 }
 
 function destroySharedWorker(): void {
+  const listeners = Array.from(workerListeners);
+  workerListeners.clear();
   if (sharedWorker) {
     try {
       sharedWorker.terminate();
@@ -161,20 +163,19 @@ function destroySharedWorker(): void {
   lastContourStageSignature = null;
   lastPaintedGeomHash = null;
   latestPaintCounts = { enf: 0, blk: 0 };
-  workerListeners.clear();
+  for (const fn of listeners) {
+    try {
+      fn({ type: 'worker_fatal', error: 'Worker cancelled' });
+    } catch {
+      // Ignore listener errors during teardown
+    }
+  }
 }
 
 function getOrCreateWorker(): Worker {
   if (sharedWorker) return sharedWorker;
 
-  let w: Worker;
-  try {
-    w = new Worker(new URL('../workers/orca.slicer.worker.ts', import.meta.url), {
-      type: 'module',
-    });
-  } catch {
-    w = makeSlicerWorker();
-  }
+  const w = makeSlicerWorker();
   w.addEventListener('message', (ev: MessageEvent) => {
     const data = ev.data;
     if (!data || typeof data !== 'object') return;
@@ -346,7 +347,6 @@ function executeRawWorkerSlice(
         streamedLayers.push({
           z: Number(data.z || 0),
           idx: Number(data.idx || 0),
-          gcode: typeof data.gcode === 'string' ? data.gcode : '',
           paths: data.paths instanceof Float32Array ? data.paths : new Float32Array(0),
           widths: data.widths instanceof Float32Array ? data.widths : undefined,
         });
@@ -372,6 +372,7 @@ function executeRawWorkerSlice(
             : typeof result.gcode === 'string'
             ? result.gcode
             : '';
+        gcodeChunks.length = 0;
         resolve({
           layers: finalLayers,
           gcode: finalGcode,
@@ -395,12 +396,15 @@ function executeRawWorkerSlice(
     );
   });
 
-  inFlightWorkerPromise = runPromise;
-  runPromise.finally(() => {
-    if (inFlightWorkerPromise === runPromise) {
-      inFlightWorkerPromise = null;
+  inFlightWorkerPromise = runPromise.catch(() => {});
+  runPromise.then(
+    () => {
+      if (inFlightWorkerPromise) inFlightWorkerPromise = null;
+    },
+    () => {
+      if (inFlightWorkerPromise) inFlightWorkerPromise = null;
     }
-  });
+  );
 
   return runPromise;
 }
@@ -825,6 +829,9 @@ export async function previewSupportFillUnderCursor(args: {
   clear?: boolean;
 }): Promise<Float32Array> {
   if (args.clear) {
+    if (!sharedWorker || inFlightWorkerPromise || !lastPaintedGeomHash) {
+      return new Float32Array(0);
+    }
     await enqueueWorkerRpc<{ type: 'fillPreview'; tris: Float32Array }>(
       () => ({ payload: { cmd: 'fillPreview', clear: true } }),
       'fillPreview'
@@ -927,7 +934,7 @@ function mapProfileToOrcaKernelParams(
   let organicBranchDiam = Number(Math.max(2.0, userBranchDiam).toFixed(2));
   let organicTipDiam = 0.85;
   let organicBranchAngle = Math.max(30, Math.min(55, userBranchAngle));
-  let organicBranchDist = 1.0;
+  let organicBranchDist = modelHeightMm > 95 ? 2.4 : 1.6;
   let treeWallCount = 1;
   let interfaceTopLayers = profile.supportInterfaceLayers ?? 2;
   let diameterAngleDeg = Math.max(5, profile.treeBranchDiameterAngleDeg ?? 6);
@@ -937,7 +944,7 @@ function mapProfileToOrcaKernelParams(
     organicBranchDiam = Number(Math.max(1.5, userBranchDiam * 0.76).toFixed(2));
     organicTipDiam = 0.68;
     organicBranchAngle = Math.min(52, userBranchAngle + 3);
-    organicBranchDist = 1.2;
+    organicBranchDist = modelHeightMm > 95 ? 2.6 : 1.8;
     diameterAngleDeg = Math.max(4, (profile.treeBranchDiameterAngleDeg ?? 5) - 1);
     treeWallCount = 1;
   } else if (treeStyle === 'strong') {
@@ -945,7 +952,7 @@ function mapProfileToOrcaKernelParams(
     organicBranchDiam = Number(Math.max(2.9, userBranchDiam * 1.35).toFixed(2));
     organicTipDiam = 1.05;
     organicBranchAngle = Math.max(32, userBranchAngle - 4);
-    organicBranchDist = 0.9;
+    organicBranchDist = modelHeightMm > 95 ? 2.0 : 1.4;
     diameterAngleDeg = Math.max(7, (profile.treeBranchDiameterAngleDeg ?? 5) + 2);
     treeWallCount = 2;
     interfaceTopLayers = Math.max(2, interfaceTopLayers);
@@ -954,7 +961,7 @@ function mapProfileToOrcaKernelParams(
     organicBranchDiam = Number(Math.max(2.5, userBranchDiam * 1.15).toFixed(2));
     organicTipDiam = 0.92;
     organicBranchAngle = 40;
-    organicBranchDist = 1.0;
+    organicBranchDist = modelHeightMm > 95 ? 2.2 : 1.5;
     diameterAngleDeg = Math.max(6, (profile.treeBranchDiameterAngleDeg ?? 5) + 1);
     treeWallCount = 2;
     interfaceTopLayers = Math.max(3, interfaceTopLayers);
@@ -1057,7 +1064,7 @@ function mapProfileToOrcaKernelParams(
     tree_support_branch_diameter_angle: diameterAngleDeg,
     tree_support_top_rate: topRatePct,
     tree_support_wall_count: treeWallCount,
-    resolution: modelHeightMm > 110 ? 0.05 : 0.035,
+    resolution: modelHeightMm > 110 ? 0.06 : 0.045,
   } as unknown as SlicerSettings;
 
   const derived = deriveKernelParams(upstreamSettings);
@@ -1092,7 +1099,7 @@ function mapProfileToOrcaKernelParams(
     tree_support_branch_diameter_angle: diameterAngleDeg,
     tree_support_top_rate: topRatePct,
     tree_support_wall_count: treeWallCount,
-    resolution: modelHeightMm > 110 ? 0.05 : 0.035,
+    resolution: modelHeightMm > 110 ? 0.06 : 0.045,
     keep_stages: options?.keepStages ?? true,
     reuse_stages: options?.reuseStages ?? 0,
     gcode_role_tags: true,
@@ -1427,6 +1434,9 @@ export async function sliceGeometryWithOrcaWasm(
   options?.onProgress?.(92, 'Đang dựng sợi đùn 3D GPU & vỏ Tree Support...');
 
   const segData = buildSegmentData(layers, run.mapped.effectiveLineWidth);
+  const totalLayersCount = layers.length;
+  // Giải phóng ngay mảng layers thô để tránh giữ song song cùng segData & lưới 3D Support trong RAM
+  layers.length = 0;
 
   const densityGcm3 =
     profile.material === 'PETG'
@@ -1491,18 +1501,18 @@ export async function sliceGeometryWithOrcaWasm(
     Math.round(
       rawTimeEstimateSec > 0
         ? rawTimeEstimateSec * layerScaleFactor
-        : layers.length * 12 * layerScaleFactor
+        : totalLayersCount * 12 * layerScaleFactor
     )
   );
 
   const bundle: IOrcaWasmSliceBundle = {
     cacheKey,
-    gcode: gcodeText,
+    gcode: gcodeText.length <= 2_500_000 ? gcodeText : '',
     supportData: extracted.supportData,
     supportExportGeometry,
     segData,
     stats: {
-      totalLayers: layers.length,
+      totalLayers: totalLayersCount,
       totalTimeSec,
       totalFilamentGrams,
       modelGrams,
