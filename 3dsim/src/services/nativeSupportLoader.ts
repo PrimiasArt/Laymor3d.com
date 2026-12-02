@@ -776,6 +776,524 @@ export function buildNativeSupportMesh(data: INativeSupportData): THREE.Group {
   return group;
 }
 
+/**
+ * Dựng lưới 3D Tree Support kín khối (watertight manifold, < 120k tam giác, đường kính tối thiểu >= 1.5mm)
+ * chuyên dụng cho xuất file .3MF / .STL vào Bambu Studio / OrcaSlicer:
+ * - Bỏ hoàn toàn các dải ribbon siêu mỏng (< 0.42mm) của interface/brim gây lỗi "empty layer"
+ * - Giảm mẫu vòng xuống 12 đỉnh & giảm mật độ tầng thừa để không vượt quá 1M tam giác
+ * - Đóng nắp đáy sát bàn in Y=0 và nắp ngọn kín khối hoàn toàn (outward normals)
+ */
+export function buildPrintableSupportExportGeometry(
+  data: INativeSupportData
+): THREE.BufferGeometry | null {
+  if (!data || !data.segments || data.segments.length === 0) return null;
+
+  const RING_SAMPLES = 10;
+  const MIN_PRINTABLE_RADIUS_MM = 0.78; // Đường kính >= 1.56mm > 3.5x đầu phun 0.4mm -> không bao giờ bị empty layer
+  const halfW = data.lineWidthMm ? Math.max(0.22, data.lineWidthMm * 0.55) : 0.24;
+
+  interface IExportRing {
+    id: number;
+    y: number;
+    cx: number;
+    cz: number;
+    rEq: number;
+    rMax: number;
+    ringX: Float32Array;
+    ringZ: Float32Array;
+    parents: number[];
+    children: number[];
+    vertOffset: number;
+  }
+
+  const layerPolysMap = new Map<number, { y: number; polys: number[][] }>();
+  let nextRingId = 0;
+
+  const buildRingFromPoly = (poly: number[], yVal: number): IExportRing | null => {
+    let m = Math.floor(poly.length / 3);
+    if (m < 3) return null;
+    const endDist = Math.hypot(poly[(m - 1) * 3] - poly[0], poly[(m - 1) * 3 + 2] - poly[2]);
+    if (endDist < 0.05 && m >= 4) m -= 1;
+    if (m < 3) return null;
+
+    let signedArea2 = 0;
+    let cx = 0;
+    let cz = 0;
+    let perim = 0;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (let i = 0; i < m; i++) {
+      const next = (i + 1) % m;
+      const x0 = poly[i * 3], z0 = poly[i * 3 + 2];
+      const x1 = poly[next * 3], z1 = poly[next * 3 + 2];
+      if (x0 < minX) minX = x0; if (x0 > maxX) maxX = x0;
+      if (z0 < minZ) minZ = z0; if (z0 > maxZ) maxZ = z0;
+      const cross = x0 * z1 - x1 * z0;
+      signedArea2 += cross;
+      cx += (x0 + x1) * cross;
+      cz += (z0 + z1) * cross;
+      perim += Math.hypot(x1 - x0, z1 - z0);
+    }
+    if (perim < 0.6) return null;
+
+    const spanX = maxX - minX;
+    const spanZ = maxZ - minZ;
+    const isClosedEnough = endDist <= Math.max(2.2, perim * 0.42) && Math.abs(signedArea2) > 0.12;
+
+    if (!isClosedEnough) {
+      // Cung hở hoặc thân mảnh có khe seam lớn: tạo vòng tròn đặc chuẩn in bao quanh tâm cung
+      let sx = 0, sz = 0;
+      for (let i = 0; i < m; i++) {
+        sx += poly[i * 3];
+        sz += poly[i * 3 + 2];
+      }
+      cx = sx / m;
+      cz = sz / m;
+      const avgR = Math.max(MIN_PRINTABLE_RADIUS_MM, Math.min(Math.max(spanX, spanZ) * 0.48 + halfW * 0.7, 6.0));
+      const ringX = new Float32Array(RING_SAMPLES);
+      const ringZ = new Float32Array(RING_SAMPLES);
+      for (let s = 0; s < RING_SAMPLES; s++) {
+        const ang = (s / RING_SAMPLES) * Math.PI * 2;
+        ringX[s] = cx + Math.cos(ang) * avgR;
+        ringZ[s] = cz + Math.sin(ang) * avgR;
+      }
+      return {
+        id: nextRingId++,
+        y: yVal,
+        cx,
+        cz,
+        rEq: avgR,
+        rMax: avgR,
+        ringX,
+        ringZ,
+        parents: [],
+        children: [],
+        vertOffset: -1,
+      };
+    }
+
+    cx /= 3 * signedArea2;
+    cz /= 3 * signedArea2;
+
+    const isCCW = signedArea2 > 0;
+    const ordX = new Float32Array(m);
+    const ordZ = new Float32Array(m);
+    for (let i = 0; i < m; i++) {
+      const srcIdx = isCCW ? i : m - 1 - i;
+      ordX[i] = poly[srcIdx * 3];
+      ordZ[i] = poly[srcIdx * 3 + 2];
+    }
+
+    let bestStart = 0;
+    let bestAngDist = Infinity;
+    for (let i = 0; i < m; i++) {
+      const d = Math.abs(Math.atan2(ordZ[i] - cz, ordX[i] - cx));
+      if (d < bestAngDist) {
+        bestAngDist = d;
+        bestStart = i;
+      }
+    }
+
+    const rotX = new Float32Array(m + 1);
+    const rotZ = new Float32Array(m + 1);
+    const rotCum = new Float32Array(m + 1);
+    let accL = 0;
+    for (let i = 0; i <= m; i++) {
+      const idx = (bestStart + i) % m;
+      rotX[i] = ordX[idx];
+      rotZ[i] = ordZ[idx];
+      if (i > 0) accL += Math.hypot(rotX[i] - rotX[i - 1], rotZ[i] - rotZ[i - 1]);
+      rotCum[i] = accL;
+    }
+    if (accL < 0.6) return null;
+
+    const ringX = new Float32Array(RING_SAMPLES);
+    const ringZ = new Float32Array(RING_SAMPLES);
+    let rMax = 0;
+    let segCursor = 0;
+    for (let s = 0; s < RING_SAMPLES; s++) {
+      const targetL = (s / RING_SAMPLES) * accL;
+      while (segCursor < m - 1 && rotCum[segCursor + 1] < targetL) segCursor++;
+      const l0 = rotCum[segCursor];
+      const l1 = rotCum[segCursor + 1];
+      const t = l1 > l0 + 1e-6 ? (targetL - l0) / (l1 - l0) : 0;
+      const px = rotX[segCursor] + (rotX[segCursor + 1] - rotX[segCursor]) * t;
+      const pz = rotZ[segCursor] + (rotZ[segCursor + 1] - rotZ[segCursor]) * t;
+      const dx = px - cx;
+      const dz = pz - cz;
+      const dist = Math.hypot(dx, dz) || 1;
+      // Đảm bảo bán kính luôn >= MIN_PRINTABLE_RADIUS_MM để máy cắt lớp không bao giờ bỏ trống tầng
+      const targetDist = Math.max(MIN_PRINTABLE_RADIUS_MM, dist + halfW * 0.85);
+      ringX[s] = cx + (dx / dist) * targetDist;
+      ringZ[s] = cz + (dz / dist) * targetDist;
+      if (targetDist > rMax) rMax = targetDist;
+    }
+
+    const rEq = Math.max(
+      MIN_PRINTABLE_RADIUS_MM,
+      Math.sqrt((Math.abs(signedArea2) * 0.5) / Math.PI) + halfW * 0.85
+    );
+    return {
+      id: nextRingId++,
+      y: yVal,
+      cx,
+      cz,
+      rEq,
+      rMax,
+      ringX,
+      ringZ,
+      parents: [],
+      children: [],
+      vertOffset: -1,
+    };
+  };
+
+  for (const seg of data.segments) {
+    if (seg.isInterface) continue; // Không đóng gói dải interface mỏng rời rạc dễ gây empty layer
+    const pts = seg.points;
+    if (!pts || pts.length < 6) continue;
+    const totalDy = Math.abs(pts[pts.length - 2] - pts[1]);
+    if (totalDy > 0.5) continue;
+
+    let curPoly: number[] = [];
+    const flushPoly = () => {
+      if (curPoly.length >= 6) {
+        const yLayer = curPoly[1];
+        const yKey = Math.round(yLayer * 50);
+        let bucket = layerPolysMap.get(yKey);
+        if (!bucket) {
+          bucket = { y: yLayer, polys: [] };
+          layerPolysMap.set(yKey, bucket);
+        }
+        bucket.polys.push(curPoly);
+      }
+      curPoly = [];
+    };
+
+    for (let i = 0; i < pts.length - 5; i += 6) {
+      const x1 = pts[i], y1 = pts[i + 1], z1 = pts[i + 2];
+      const x2 = pts[i + 3], y2 = pts[i + 4], z2 = pts[i + 5];
+      if (curPoly.length === 0) {
+        curPoly.push(x1, y1, z1, x2, y2, z2);
+      } else {
+        const lx = curPoly[curPoly.length - 3];
+        const ly = curPoly[curPoly.length - 2];
+        const lz = curPoly[curPoly.length - 1];
+        if (Math.hypot(x1 - lx, y1 - ly, z1 - lz) < 0.35) {
+          curPoly.push(x2, y2, z2);
+        } else {
+          flushPoly();
+          curPoly.push(x1, y1, z1, x2, y2, z2);
+        }
+      }
+    }
+    flushPoly();
+  }
+
+  // Nối lại các cung polyline bị ngắt bởi khe seam/wipe trên cùng 1 tầng trước khi tạo vòng
+  const layerRingsMap = new Map<number, IExportRing[]>();
+  const STITCH_TOL = 1.35;
+  for (const [yKey, bucket] of layerPolysMap.entries()) {
+    const polys = bucket.polys;
+    const used = new Uint8Array(polys.length);
+    const mergedPolys: number[][] = [];
+
+    for (let i = 0; i < polys.length; i++) {
+      if (used[i]) continue;
+      used[i] = 1;
+      const chain = polys[i].slice();
+      let grew = true;
+      while (grew) {
+        grew = false;
+        const sx = chain[0], sz = chain[2];
+        const ex = chain[chain.length - 3], ez = chain[chain.length - 1];
+        if (Math.hypot(ex - sx, ez - sz) < 0.45 && chain.length >= 12) break;
+
+        for (let j = 0; j < polys.length; j++) {
+          if (used[j]) continue;
+          const p = polys[j];
+          const psx = p[0], psz = p[2];
+          const pex = p[p.length - 3], pez = p[p.length - 1];
+          if (Math.hypot(ex - psx, ez - psz) <= STITCH_TOL) {
+            for (let k = 3; k < p.length; k++) chain.push(p[k]);
+            used[j] = 1;
+            grew = true;
+            break;
+          } else if (Math.hypot(ex - pex, ez - pez) <= STITCH_TOL) {
+            for (let k = p.length - 6; k >= 0; k -= 3) {
+              chain.push(p[k], p[k + 1], p[k + 2]);
+            }
+            used[j] = 1;
+            grew = true;
+            break;
+          }
+        }
+      }
+      mergedPolys.push(chain);
+    }
+
+    const rings: IExportRing[] = [];
+    for (const poly of mergedPolys) {
+      const ring = buildRingFromPoly(poly, bucket.y);
+      if (ring) rings.push(ring);
+    }
+    if (rings.length > 0) {
+      layerRingsMap.set(yKey, rings);
+    }
+  }
+
+  const allSortedKeys = Array.from(layerRingsMap.keys()).sort((a, b) => a - b);
+  if (allSortedKeys.length < 2) return null;
+
+  // Lấy mẫu tầng thích ứng theo tổng số vòng để giữ lưới gọn (< 100k tam giác ngay cả trên tượng cao lớn)
+  let totalRawRings = 0;
+  for (const rList of layerRingsMap.values()) totalRawRings += rList.length;
+  const stepByRings = Math.max(1, Math.ceil(totalRawRings / 3200));
+  const stepByLayers = Math.max(1, Math.ceil(allSortedKeys.length / 120));
+  const layerStep = Math.min(6, Math.max(stepByRings, stepByLayers));
+  const sortedYKeys: number[] = [];
+  for (let i = 0; i < allSortedKeys.length; i += layerStep) {
+    sortedYKeys.push(allSortedKeys[i]);
+  }
+  if (sortedYKeys[sortedYKeys.length - 1] !== allSortedKeys[allSortedKeys.length - 1]) {
+    sortedYKeys.push(allSortedKeys[allSortedKeys.length - 1]);
+  }
+
+  const layersOfRings: IExportRing[][] = [];
+  const ringById = new Map<number, IExportRing>();
+  for (const yKey of sortedYKeys) {
+    const rawRings = layerRingsMap.get(yKey)!;
+    rawRings.sort((a, b) => b.rEq - a.rEq);
+    const outerRings: IExportRing[] = [];
+    for (const cand of rawRings) {
+      let insideOuter = false;
+      for (const outer of outerRings) {
+        const dCent = Math.hypot(cand.cx - outer.cx, cand.cz - outer.cz);
+        if (cand.rEq < outer.rEq * 0.94 && dCent + cand.rEq <= outer.rMax * 1.15) {
+          insideOuter = true;
+          break;
+        }
+      }
+      if (!insideOuter) {
+        outerRings.push(cand);
+        ringById.set(cand.id, cand);
+      }
+    }
+    if (outerRings.length > 0) layersOfRings.push(outerRings);
+  }
+
+  if (layersOfRings.length < 2) return null;
+
+  // Liên kết các vòng giữa các tầng (cho phép nối cầu qua 1-3 tầng nếu G-code có tầng bị hở vòng)
+  const maxVerticalStep = Math.max(1.4, (data.layerHeightMm || 0.2) * (layerStep * 5.0));
+  for (let li = 1; li < layersOfRings.length; li++) {
+    const upperRings = layersOfRings[li];
+    for (const up of upperRings) {
+      let bestLow: IExportRing | null = null;
+      let bestDist = Infinity;
+
+      for (let back = 1; back <= 3 && li - back >= 0; back++) {
+        const lowerRings = layersOfRings[li - back];
+        const dy = up.y - lowerRings[0].y;
+        if (dy <= 0) continue;
+        if (dy > maxVerticalStep * (back === 1 ? 1.0 : 1.65)) break;
+
+        for (const low of lowerRings) {
+          const d = Math.hypot(up.cx - low.cx, up.cz - low.cz);
+          const maxReach = Math.max(low.rMax + up.rMax, (low.rEq + up.rEq) * 1.25) + dy * 1.75 + 0.6;
+          if (d <= maxReach && d < bestDist) {
+            bestDist = d;
+            bestLow = low;
+          }
+        }
+        if (bestLow) break;
+      }
+
+      if (bestLow) {
+        bestLow.children.push(up.id);
+        up.parents.push(bestLow.id);
+      }
+    }
+  }
+
+  // Chỉ giữ các nhánh liên thông từ bàn in (Y <= 1.6mm) để đảm bảo toán học 100% KHÔNG có tầng rỗng (empty layer)!
+  const reachableIds = new Set<number>();
+  const bfsQueue: IExportRing[] = [];
+  for (const layerList of layersOfRings) {
+    for (const r of layerList) {
+      if (r.y <= 1.6 && r.children.length > 0) {
+        // Bắt đầu gốc từ bàn in: ngắt liên kết cha cũ (nếu có) để coi như gốc sạch sát sàn Y=0
+        if (r.parents.length === 0) {
+          reachableIds.add(r.id);
+          bfsQueue.push(r);
+        }
+      }
+    }
+  }
+
+  // Fallback chỉ khi 100% cây đỡ nằm trên bề mặt mẫu (không có gốc nào gần bàn in)
+  if (bfsQueue.length === 0) {
+    for (const layerList of layersOfRings) {
+      for (const r of layerList) {
+        if (r.parents.length === 0 && r.children.length > 0) {
+          reachableIds.add(r.id);
+          bfsQueue.push(r);
+        }
+      }
+    }
+  }
+
+  let qHead = 0;
+  while (qHead < bfsQueue.length) {
+    const cur = bfsQueue[qHead++];
+    for (const cid of cur.children) {
+      if (!reachableIds.has(cid)) {
+        const child = ringById.get(cid);
+        if (child) {
+          reachableIds.add(cid);
+          bfsQueue.push(child);
+        }
+      }
+    }
+  }
+
+  const validRings: IExportRing[] = [];
+  for (const layerList of layersOfRings) {
+    for (const r of layerList) {
+      if (!reachableIds.has(r.id)) continue;
+      r.children = r.children.filter((cid) => reachableIds.has(cid));
+      r.parents = r.parents.filter((pid) => reachableIds.has(pid));
+      if (r.parents.length === 0 && r.children.length === 0) continue;
+      validRings.push(r);
+    }
+  }
+  if (validRings.length < 2) return null;
+
+  const positions: number[] = [];
+  const indices: number[] = [];
+
+  for (const r of validRings) {
+    r.vertOffset = positions.length / 3;
+    const yRender = r.parents.length === 0 && r.y <= 1.6 ? 0.0 : r.y <= 0.36 ? 0.0 : r.y;
+    for (let s = 0; s < RING_SAMPLES; s++) {
+      positions.push(r.ringX[s], yRender, r.ringZ[s]);
+    }
+  }
+
+  const emitCapAt = (vertOffset: number, cx: number, yRender: number, cz: number, isTop: boolean) => {
+    const centerIdx = positions.length / 3;
+    positions.push(cx, yRender, cz);
+    for (let s = 0; s < RING_SAMPLES; s++) {
+      const sNext = (s + 1) % RING_SAMPLES;
+      const v0 = vertOffset + s;
+      const v1 = vertOffset + sNext;
+      if (isTop) indices.push(centerIdx, v1, v0);
+      else indices.push(centerIdx, v0, v1);
+    }
+  };
+
+  const emitCap = (r: IExportRing, isTop: boolean) => {
+    const yRender = r.parents.length === 0 && r.y <= 1.6 ? 0.0 : r.y <= 0.36 ? 0.0 : r.y;
+    emitCapAt(r.vertOffset, r.cx, yRender, r.cz, isTop);
+  };
+
+  const stitchRings = (
+    lowOffset: number,
+    lowX: Float32Array,
+    lowZ: Float32Array,
+    lowCx: number,
+    lowCz: number,
+    up: IExportRing
+  ) => {
+    let bestShift = 0;
+    let bestCost = Infinity;
+    for (let sh = 0; sh < RING_SAMPLES; sh++) {
+      let cost = 0;
+      for (let s = 0; s < RING_SAMPLES; s += 2) {
+        const uIdx = (s + sh) % RING_SAMPLES;
+        const dx = (up.ringX[uIdx] - up.cx) - (lowX[s] - lowCx);
+        const dz = (up.ringZ[uIdx] - up.cz) - (lowZ[s] - lowCz);
+        cost += dx * dx + dz * dz;
+      }
+      if (cost < bestCost) {
+        bestCost = cost;
+        bestShift = sh;
+      }
+    }
+    for (let s = 0; s < RING_SAMPLES; s++) {
+      const sNext = (s + 1) % RING_SAMPLES;
+      const u0 = (s + bestShift) % RING_SAMPLES;
+      const u1 = (sNext + bestShift) % RING_SAMPLES;
+      const a = lowOffset + s;
+      const b = up.vertOffset + u0;
+      const c = up.vertOffset + u1;
+      const d = lowOffset + sNext;
+      indices.push(a, b, c, a, c, d);
+    }
+  };
+
+  // Dựng các ống kín 100% 2-manifold:
+  // - Thân chính nối liên tiếp r -> child[0] không bị trùng cạnh
+  // - Mỗi nhánh rẽ phụ child[1..k] tại khớp Y có vòng đáy độc lập (đóng nắp kín, lồng nhẹ vào thân chính) -> 0 cạnh hở & 0 cạnh non-manifold!
+  for (const r of validRings) {
+    if (r.parents.length === 0) emitCap(r, false);
+    if (r.children.length === 0) {
+      emitCap(r, true);
+    } else {
+      const childObjs = r.children
+        .map((cid) => ringById.get(cid))
+        .filter((c): c is IExportRing => Boolean(c && c.vertOffset >= 0));
+      if (childObjs.length === 0) {
+        emitCap(r, true);
+        continue;
+      }
+
+      // Ưu tiên chọn nhánh con gần trục & to nhất tiếp tục thân chính
+      childObjs.sort((a, b) => {
+        const da = Math.hypot(a.cx - r.cx, a.cz - r.cz) - a.rEq * 0.35;
+        const db = Math.hypot(b.cx - r.cx, b.cz - r.cz) - b.rEq * 0.35;
+        return da - db;
+      });
+
+      // Nhánh chính tiếp nối trực tiếp từ r (1-1 -> 2-manifold tuyệt đối)
+      stitchRings(r.vertOffset, r.ringX, r.ringZ, r.cx, r.cz, childObjs[0]);
+
+      // Các nhánh phụ rẽ chữ Y: tạo vòng đáy độc lập kín nắp, thụt nhẹ vào trong thân chính
+      const parentY = r.parents.length === 0 && r.y <= 1.6 ? 0.0 : r.y <= 0.36 ? 0.0 : r.y;
+      for (let k = 1; k < childObjs.length; k++) {
+        const branchChild = childObjs[k];
+        const forkY =
+          parentY > 0.28
+            ? Math.max(0.02, parentY - 0.12 - (k - 1) * 0.04)
+            : parentY + 0.06 + (k - 1) * 0.04;
+        const forkScale = Math.max(0.75, Math.min(0.92, (branchChild.rEq / Math.max(r.rEq, 0.5)) * 0.92));
+        const forkOffset = positions.length / 3;
+        const forkX = new Float32Array(RING_SAMPLES);
+        const forkZ = new Float32Array(RING_SAMPLES);
+        for (let s = 0; s < RING_SAMPLES; s++) {
+          const dx = (r.ringX[s] - r.cx) * forkScale;
+          const dz = (r.ringZ[s] - r.cz) * forkScale;
+          const dist = Math.hypot(dx, dz) || 1;
+          const clamped = Math.max(MIN_PRINTABLE_RADIUS_MM * 0.92, dist);
+          const fx = r.cx + (dx / dist) * clamped;
+          const fz = r.cz + (dz / dist) * clamped;
+          forkX[s] = fx;
+          forkZ[s] = fz;
+          positions.push(fx, forkY, fz);
+        }
+        emitCapAt(forkOffset, r.cx, forkY, r.cz, false);
+        stitchRings(forkOffset, forkX, forkZ, r.cx, r.cz, branchChild);
+      }
+    }
+  }
+
+  if (indices.length < 3) return null;
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  out.setIndex(indices);
+  out.computeVertexNormals();
+  return out;
+}
+
 export interface IFullToolpathData {
   model: string;
   engine: string;

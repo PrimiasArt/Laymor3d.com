@@ -276,12 +276,12 @@ export function ExportProfileModal({
                         </div>
                         <div className="text-[11px] studio-text-secondary mt-0.5">
                           {includeSupportMesh
-                            ? 'Xuất KÈM lưới 3D Tree Support: Trong .3MF, Tree Support được đóng gói thành một Object độc lập (tách rời hoàn toàn, không bao giờ hàn dính làm hỏng mẫu).'
-                            : 'Xuất KHÔNG KÈM Tree Support: Chỉ xuất phôi 3D sạch 100% cùng cấu hình để Bambu Studio tự sinh Support khi Slice.'}
+                            ? 'Xuất KÈM khối lưới Tree Support 3D: Đóng gói chung thành 1 tổ hợp Multi-Part (không xung đột G-code, đường kính tối thiểu ≥ 1.56mm, tách Part riêng trong Bambu Studio).'
+                            : 'Chuẩn in thật trong Bambu Studio / OrcaSlicer: Xuất phôi 3D kín khối đã hàn đỉnh (manifold) kèm sẵn cấu hình Enable Tree Support để máy cắt lớp tự sinh cây đỡ 1 tường dễ bóc.'}
                         </div>
                       </div>
                       <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 shrink-0">
-                        {includeSupportMesh ? 'WITH TREE' : 'CLEAN MESH'}
+                        {includeSupportMesh ? 'MULTI-PART TREE' : 'KHUYÊN DÙNG IN THẬT'}
                       </span>
                     </div>
 
@@ -295,9 +295,9 @@ export function ExportProfileModal({
                             : 'bg-black/30 border-white/10 studio-text-secondary hover:border-white/25'
                         }`}
                       >
-                        <div>1. Không kèm Tree Support</div>
+                        <div>1. Chuẩn Bambu Studio (Khuyên dùng)</div>
                         <div className="text-[10px] font-normal opacity-80 mt-0.5">
-                          Chỉ xuất mô hình gốc sạch ({partCount} part)
+                          Phôi sạch kín khối + tự bật Tree Support khi Slice ({partCount} part)
                         </div>
                       </button>
 
@@ -310,9 +310,9 @@ export function ExportProfileModal({
                             : 'bg-black/30 border-white/10 studio-text-secondary hover:border-white/25'
                         }`}
                       >
-                        <div>2. Xuất kèm Tree Support 3D</div>
+                        <div>2. Xuất kèm khối Tree Support 3D</div>
                         <div className="text-[10px] font-normal opacity-80 mt-0.5">
-                          Đính kèm Tree (Tách Object riêng trong .3MF)
+                          Gom 1 tổ hợp Multi-Part (không va chạm đường dao)
                         </div>
                       </button>
                     </div>

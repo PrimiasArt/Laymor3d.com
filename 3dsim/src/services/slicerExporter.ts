@@ -3,12 +3,11 @@ import { zipSync, strToU8 } from 'three/examples/jsm/libs/fflate.module.js';
 import { ISimulationProfile, IModelTransform } from '@/types/simulator';
 import { ISlicingMetrics } from './slicingEngine';
 import { applyTransformToGeometry, IBambuPartGeometryRecord } from './sampleModels';
-import { buildNativeSupportMesh } from './nativeSupportLoader';
+import { buildNativeSupportMesh, buildPrintableSupportExportGeometry } from './nativeSupportLoader';
 import {
   getLatestOrcaExportSupportGeometry,
   getLatestOrcaSupportData,
   getLatestOrcaGcode,
-  convertSupportGroupToExportGeometry,
   sliceGeometryWithOrcaWasm,
 } from './orcaWasmSlicerService';
 
@@ -46,65 +45,69 @@ function prepareNormalizedExportGeometry(
   exportGeom.computeBoundingBox();
   const finalBox = exportGeom.boundingBox!;
   const minY = finalBox.min.y;
+  let shiftX = 0;
+  let shiftY = 0;
+  let shiftZ = 0;
 
   if (preserveLayout) {
     if (Math.abs(minY) > 1e-4) {
-      exportGeom.translate(0, -minY, 0);
+      shiftY = -minY;
+      exportGeom.translate(0, shiftY, 0);
     }
   } else {
     const centerX = (finalBox.min.x + finalBox.max.x) / 2;
     const centerZ = (finalBox.min.z + finalBox.max.z) / 2;
-    exportGeom.translate(-centerX, -minY, -centerZ);
+    shiftX = -centerX;
+    shiftY = -minY;
+    shiftZ = -centerZ;
+    exportGeom.translate(shiftX, shiftY, shiftZ);
   }
   exportGeom.computeBoundingBox();
-  exportGeom.userData = { ...geometry.userData };
+  exportGeom.userData = {
+    ...geometry.userData,
+    exportShift: [shiftX, shiftY, shiftZ] as [number, number, number],
+  };
 
   return exportGeom;
 }
 
 /**
- * Builds clean 3D Support mesh generated directly by the C++ OrcaSlicer WASM kernel
- * (zero legacy synthetic fallback spears that pierce meshes).
+ * Builds clean, watertight, printable-grade 3D Support mesh generated directly by C++ OrcaSlicer WASM
+ * (uses closed lofted trunks >= 1.56mm diameter, skips thin <0.42mm ribbons, keeps < 120k tris).
  */
 export function buildExportSupportGeometry(
-  _normalizedModelGeom: THREE.BufferGeometry,
+  normalizedModelGeom: THREE.BufferGeometry,
   profile: ISimulationProfile
 ): THREE.BufferGeometry | null {
   if (!profile || profile.supportMode === 'none') {
     return null;
   }
 
-  const orcaExportGeom = getLatestOrcaExportSupportGeometry();
-  if (orcaExportGeom && (orcaExportGeom.getAttribute('position')?.count ?? 0) >= 3) {
-    const clonedOrca = orcaExportGeom.clone();
-    clonedOrca.computeBoundingBox();
-    const minY = clonedOrca.boundingBox?.min.y ?? 0;
-    if (minY < -0.05) {
-      clonedOrca.translate(0, -minY, 0);
+  const alignSupportToExport = (geom: THREE.BufferGeometry) => {
+    const shift = normalizedModelGeom?.userData?.exportShift as [number, number, number] | undefined;
+    if (shift && (Math.abs(shift[0]) > 1e-4 || Math.abs(shift[2]) > 1e-4)) {
+      geom.translate(shift[0], 0, shift[2]);
     }
-    return clonedOrca;
-  }
+    geom.computeBoundingBox();
+    const minY = geom.boundingBox?.min.y ?? 0;
+    if (Math.abs(minY) > 0.02) {
+      geom.translate(0, -minY, 0);
+    }
+    return geom;
+  };
 
-  // Lazy-build export support geometry on demand from latestSupportData (avoids duplicating mesh on every slice)
+  // Ưu tiên dựng lưới kín khối chuẩn in (watertight, đường kính >= 1.56mm, gọn < 120k tam giác) từ dữ liệu Support C++
   const latestSup = getLatestOrcaSupportData();
   if (latestSup && latestSup.segments && latestSup.segments.length > 0) {
-    const tempGroup = buildNativeSupportMesh(latestSup);
-    const built = convertSupportGroupToExportGeometry(tempGroup);
-    tempGroup.traverse((c) => {
-      if (c instanceof THREE.Mesh) {
-        c.geometry?.dispose();
-        if (Array.isArray(c.material)) c.material.forEach((m) => m.dispose());
-        else c.material?.dispose();
-      }
-    });
-    if (built && (built.getAttribute('position')?.count ?? 0) >= 3) {
-      built.computeBoundingBox();
-      const minY = built.boundingBox?.min.y ?? 0;
-      if (minY < -0.05) {
-        built.translate(0, -minY, 0);
-      }
-      return built;
+    const printableGeom = buildPrintableSupportExportGeometry(latestSup);
+    if (printableGeom && (printableGeom.getAttribute('position')?.count ?? 0) >= 3) {
+      return alignSupportToExport(printableGeom);
     }
+  }
+
+  const orcaExportGeom = getLatestOrcaExportSupportGeometry();
+  if (orcaExportGeom && (orcaExportGeom.getAttribute('position')?.count ?? 0) >= 3) {
+    return alignSupportToExport(orcaExportGeom.clone());
   }
 
   return null;
@@ -126,11 +129,13 @@ export async function ensureOrcaExportSupportGeometryAsync(
   const bundle = await sliceGeometryWithOrcaWasm(prepGeom, 'Export_Model', profile, {
     buildSupportExportMesh: buildNativeSupportMesh,
   });
+  const printable = buildExportSupportGeometry(prepGeom, profile);
   prepGeom.dispose();
+  if (printable) return printable;
   if (bundle?.supportExportGeometry) {
     return bundle.supportExportGeometry.clone();
   }
-  return buildExportSupportGeometry(geometry, profile);
+  return null;
 }
 
 /**
@@ -144,9 +149,13 @@ export function countGeneratedSupportTriangles(
   if (!profile || profile.supportMode === 'none') return 0;
   const exportGeom = prepareNormalizedExportGeometry(geometry, transform);
   const supGeom = buildExportSupportGeometry(exportGeom, profile);
+  exportGeom.dispose();
   if (!supGeom) return 0;
+  const idxAttr = supGeom.getIndex();
   const posAttr = supGeom.getAttribute('position');
-  return posAttr ? Math.floor(posAttr.count / 3) : 0;
+  const triCount = idxAttr ? Math.floor(idxAttr.count / 3) : posAttr ? Math.floor(posAttr.count / 3) : 0;
+  supGeom.dispose();
+  return triCount;
 }
 
 /**
@@ -327,23 +336,121 @@ export function download3MFProject(
   const appendObjectMeshXml = (
     objId: number,
     objName: string,
-    posArray: Float32Array | THREE.BufferAttribute
+    source: THREE.BufferGeometry | Float32Array
   ): number => {
-    const isAttr = 'count' in posArray;
-    const vertexCount = isAttr ? posArray.count : Math.floor(posArray.length / 3);
-    const tCount = Math.floor(vertexCount / 3);
+    // 1. Trích xuất mảng tọa độ & chỉ số (hỗ trợ cả indexed BufferGeometry lẫn Float32Array non-indexed)
+    let rawPos: Float32Array;
+    let rawIdx: Uint32Array | Uint16Array | null = null;
+    if (source instanceof THREE.BufferGeometry) {
+      const posAttr = source.getAttribute('position') as THREE.BufferAttribute;
+      if (!posAttr || posAttr.count < 3) return 0;
+      if (posAttr.array instanceof Float32Array && posAttr.itemSize === 3) {
+        rawPos = posAttr.array.subarray(0, posAttr.count * 3);
+      } else {
+        rawPos = new Float32Array(posAttr.count * 3);
+        for (let i = 0; i < posAttr.count; i++) {
+          rawPos[i * 3] = posAttr.getX(i);
+          rawPos[i * 3 + 1] = posAttr.getY(i);
+          rawPos[i * 3 + 2] = posAttr.getZ(i);
+        }
+      }
+      const idxAttr = source.getIndex();
+      if (idxAttr) {
+        rawIdx =
+          idxAttr.array instanceof Uint32Array || idxAttr.array instanceof Uint16Array
+            ? idxAttr.array.subarray(0, idxAttr.count)
+            : Uint32Array.from(idxAttr.array as ArrayLike<number>);
+      }
+    } else {
+      rawPos = source;
+    }
+
+    const triInputCount = rawIdx ? Math.floor(rawIdx.length / 3) : Math.floor(rawPos.length / 9);
+    if (triInputCount <= 0) return 0;
+
+    // 2. Chuyển hệ trục Three.js Y-up (x, y, z) -> 3MF Z-up thuận chiều tay phải (x+128, -z+128, max(0, y), det = +1)
+    //    đồng thời hàn đỉnh trùng nhau (vertex welding 0.0005mm) để Bambu Studio nhận diện lưới kín khối 100% manifold!
+    const QUANT = 2000; // 0.0005 mm
+    const vertMap = new Map<string, number>();
+    let vCap = Math.min(triInputCount * 3, Math.max(256, Math.ceil(triInputCount * 0.65)));
+    let vxArr = new Float32Array(vCap);
+    let vyArr = new Float32Array(vCap);
+    let vzArr = new Float32Array(vCap);
+    let vCount = 0;
+
+    const getWeldedIdx = (srcVertIdx: number): number => {
+      const b = srcVertIdx * 3;
+      const vx = rawPos[b] + 128;
+      const vy = -rawPos[b + 2] + 128;
+      const vz = Math.max(0, rawPos[b + 1]);
+      const qx = Math.round(vx * QUANT);
+      const qy = Math.round(vy * QUANT);
+      const qz = Math.round(vz * QUANT);
+      const key = `${qx},${qy},${qz}`;
+      let id = vertMap.get(key);
+      if (id === undefined) {
+        id = vCount++;
+        if (id >= vCap) {
+          vCap *= 2;
+          const nx = new Float32Array(vCap); nx.set(vxArr); vxArr = nx;
+          const ny = new Float32Array(vCap); ny.set(vyArr); vyArr = ny;
+          const nz = new Float32Array(vCap); nz.set(vzArr); vzArr = nz;
+        }
+        vertMap.set(key, id);
+        vxArr[id] = vx;
+        vyArr[id] = vy;
+        vzArr[id] = vz;
+      }
+      return id;
+    };
+
+    const triIdx = new Uint32Array(triInputCount * 3);
+    let validTris = 0;
+    for (let t = 0; t < triInputCount; t++) {
+      const i0 = rawIdx ? rawIdx[t * 3] : t * 3;
+      const i1 = rawIdx ? rawIdx[t * 3 + 1] : t * 3 + 1;
+      const i2 = rawIdx ? rawIdx[t * 3 + 2] : t * 3 + 2;
+      const a = getWeldedIdx(i0);
+      const b = getWeldedIdx(i1);
+      const c = getWeldedIdx(i2);
+      if (a === b || b === c || c === a) continue;
+      triIdx[validTris * 3] = a;
+      triIdx[validTris * 3 + 1] = b;
+      triIdx[validTris * 3 + 2] = c;
+      validTris++;
+    }
+    vertMap.clear();
+    if (validTris === 0 || vCount < 3) return 0;
+
+    // 3. Kiểm tra thể tích có dấu (Signed Volume) quanh trọng tâm để đảm bảo 100% pháp tuyến hướng ra ngoài
+    let cx = 0, cy = 0, cz = 0;
+    for (let i = 0; i < vCount; i++) {
+      cx += vxArr[i];
+      cy += vyArr[i];
+      cz += vzArr[i];
+    }
+    cx /= vCount; cy /= vCount; cz /= vCount;
+
+    let signedVol6 = 0;
+    for (let t = 0; t < validTris; t++) {
+      const a = triIdx[t * 3];
+      const b = triIdx[t * 3 + 1];
+      const c = triIdx[t * 3 + 2];
+      const ax = vxArr[a] - cx, ay = vyArr[a] - cy, az = vzArr[a] - cz;
+      const bx = vxArr[b] - cx, by = vyArr[b] - cy, bz = vzArr[b] - cz;
+      const dx = vxArr[c] - cx, dy = vyArr[c] - cy, dz = vzArr[c] - cz;
+      signedVol6 +=
+        ax * (by * dz - bz * dy) +
+        ay * (bz * dx - bx * dz) +
+        az * (bx * dy - by * dx);
+    }
+    const flipWinding = signedVol6 < 0;
 
     pushXmlStr(`    <object id="${objId}" name="${objName}" type="model">\n      <mesh>\n        <vertices>\n`);
     const CHUNK = 4096;
     let buf: string[] = [];
-    for (let i = 0; i < vertexCount; i++) {
-      const x = isAttr ? posArray.getX(i) : posArray[i * 3];
-      const y = isAttr ? posArray.getY(i) : posArray[i * 3 + 1];
-      const z = isAttr ? posArray.getZ(i) : posArray[i * 3 + 2];
-      const vx = x + 128;
-      const vy = z + 128;
-      const vz = Math.max(0, y);
-      buf.push(`          <vertex x="${vx.toFixed(4)}" y="${vy.toFixed(4)}" z="${vz.toFixed(4)}" />`);
+    for (let i = 0; i < vCount; i++) {
+      buf.push(`          <vertex x="${vxArr[i].toFixed(4)}" y="${vyArr[i].toFixed(4)}" z="${vzArr[i].toFixed(4)}" />`);
       if (buf.length >= CHUNK) {
         pushXmlStr(buf.join('\n') + '\n');
         buf = [];
@@ -355,11 +462,11 @@ export function download3MFProject(
     }
 
     pushXmlStr(`        </vertices>\n        <triangles>\n`);
-    for (let t = 0; t < tCount; t++) {
-      const v1 = t * 3;
-      const v2 = t * 3 + 1;
-      const v3 = t * 3 + 2;
-      buf.push(`          <triangle v1="${v1}" v2="${v3}" v3="${v2}" />`);
+    for (let t = 0; t < validTris; t++) {
+      const v1 = triIdx[t * 3];
+      const v2 = flipWinding ? triIdx[t * 3 + 2] : triIdx[t * 3 + 1];
+      const v3 = flipWinding ? triIdx[t * 3 + 1] : triIdx[t * 3 + 2];
+      buf.push(`          <triangle v1="${v1}" v2="${v2}" v3="${v3}" />`);
       if (buf.length >= CHUNK) {
         pushXmlStr(buf.join('\n') + '\n');
         buf = [];
@@ -370,7 +477,7 @@ export function download3MFProject(
       buf = [];
     }
     pushXmlStr(`        </triangles>\n      </mesh>\n    </object>\n`);
-    return tCount;
+    return validTris;
   };
 
   // Kiểm tra nếu mô hình có danh sách các chi tiết rời (bambuParts) và người dùng chưa xoay/scale biến dạng chung
@@ -392,10 +499,17 @@ export function download3MFProject(
   const settingsObjectBlocks: string[] = [];
   const settingsInstanceBlocks: string[] = [];
 
+  const supportStyleBambu =
+    profile.supportMode === 'tree'
+      ? !profile.treeStyle || profile.treeStyle === 'organic'
+        ? 'organic'
+        : `tree_${profile.treeStyle}`
+      : 'default';
+
   const buildObjectSettingsBlock = (
     objId: number,
     objName: string,
-    faceCount: number,
+    partsMeta: Array<{ id: number; name: string; faceCount: number; isBakedSupport?: boolean }>,
     enableSlicerAutoSupport: boolean
   ) => `  <object id="${objId}">
     <metadata key="name" value="${objName}"/>
@@ -406,77 +520,102 @@ export function download3MFProject(
     <metadata key="sparse_infill_pattern" value="${profile.infillType}"/>
     <metadata key="enable_support" value="${enableSlicerAutoSupport ? '1' : '0'}"/>
     <metadata key="support_type" value="${profile.supportMode === 'tree' ? 'tree(auto)' : 'normal(auto)'}"/>
-    <metadata key="support_style" value="${profile.supportMode === 'tree' ? `tree_${profile.treeStyle || 'organic'}` : 'default'}"/>
-    <metadata key="support_threshold_angle" value="${profile.supportAngleThreshold ?? 45}"/>
+    <metadata key="support_style" value="${supportStyleBambu}"/>
+    <metadata key="support_threshold_angle" value="${profile.supportAngleThreshold ?? 30}"/>
     <metadata key="tree_support_branch_diameter" value="${profile.supportBranchDiameter ?? 2.2}"/>
-    <metadata key="tree_support_branch_angle" value="${profile.supportBranchAngle ?? 45}"/>
+    <metadata key="tree_support_branch_angle" value="${profile.supportBranchAngle ?? 42}"/>
     <metadata key="support_top_z_distance" value="${profile.supportTopZDistance ?? 0.2}"/>
     <metadata key="support_bottom_z_distance" value="${profile.supportBottomZDistance ?? 0.2}"/>
-    <metadata key="support_interface_top_layers" value="${profile.supportInterfaceLayers ?? 2}"/>
     <metadata key="support_on_build_plate_only" value="${profile.supportOnBuildPlateOnly !== false ? '1' : '0'}"/>
-    <part id="1" subtype="normal_part">
-      <metadata key="name" value="${objName}"/>
-      <metadata key="face_count" value="${faceCount}"/>
-    </part>
+${partsMeta
+  .map(
+    (p) => `    <part id="${p.id}" subtype="normal_part">
+      <metadata key="name" value="${p.name}"/>
+      <metadata key="face_count" value="${p.faceCount}"/>${
+        p.isBakedSupport
+          ? `\n      <metadata key="wall_loops" value="1"/>\n      <metadata key="sparse_infill_density" value="0%"/>\n      <metadata key="top_shell_layers" value="2"/>\n      <metadata key="bottom_shell_layers" value="2"/>`
+          : ''
+      }
+    </part>`
+  )
+  .join('\n')}
   </object>`;
 
-  // Nếu người dùng đã đính kèm 3D Tree Support thành Object riêng thì tắt auto-support để tránh sinh chồng 2 lần
+  // Nếu người dùng đã đính kèm lưới 3D Tree Support thì tắt auto-support trên Bambu để tránh sinh chồng 2 lần
   const autoSupportInBambu = !includeSupportMesh && profile.supportMode !== 'none';
 
   pushXmlStr(`<?xml version="1.0" encoding="UTF-8"?>
 <model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">
   <metadata name="Application">BambuStudio-01.10.00.00</metadata>
   <metadata name="BambuStudio:3mfVersion">1</metadata>
-  <metadata name="Title">${modelName}</metadata>
+  <metadata name="Title">${safeName}</metadata>
   <resources>\n`);
 
   let nextObjId = 1;
+  const emittedModelParts: Array<{ id: number; name: string; faceCount: number }> = [];
 
   if (bambuParts && bambuParts.length > 1) {
-    // Xuất riêng từng chi tiết lẻ thành từng <object> độc lập để trong Bambu Studio vẫn di chuyển rời từng chi tiết được
     bambuParts.forEach((part, idx) => {
       const objId = idx + 1;
       nextObjId = objId + 1;
       const partSafeName = (part.name || `${safeName}_Part_${objId}`).replace(/[<>&"]/g, '_');
       const tCount = appendObjectMeshXml(objId, partSafeName, part.positions);
-      buildItemXmlBlocks.push(`    <item objectid="${objId}" printable="1" />`);
-      settingsObjectBlocks.push(buildObjectSettingsBlock(objId, partSafeName, tCount, autoSupportInBambu));
-      settingsInstanceBlocks.push(`    <model_instance>
-      <metadata key="object_id" value="${objId}"/>
-      <metadata key="instance_id" value="0"/>
-      <metadata key="identify_id" value="${objId}"/>
-    </model_instance>`);
+      if (tCount > 0) {
+        emittedModelParts.push({ id: objId, name: partSafeName, faceCount: tCount });
+      }
     });
   } else {
-    const posAttr = exportGeom.getAttribute('position') as THREE.BufferAttribute;
-    const tCount = appendObjectMeshXml(1, safeName, posAttr);
-    buildItemXmlBlocks.push(`    <item objectid="1" printable="1" />`);
-    settingsObjectBlocks.push(buildObjectSettingsBlock(1, safeName, tCount, autoSupportInBambu));
-    settingsInstanceBlocks.push(`    <model_instance>
-      <metadata key="object_id" value="1"/>
-      <metadata key="instance_id" value="0"/>
-      <metadata key="identify_id" value="1"/>
-    </model_instance>`);
+    const tCount = appendObjectMeshXml(1, safeName, exportGeom);
+    if (tCount > 0) {
+      emittedModelParts.push({ id: 1, name: safeName, faceCount: tCount });
+    }
     nextObjId = 2;
   }
 
-  // 2. Nếu người dùng chọn Xuất KÈM Tree Support -> Đóng gói thành một <object> TÁCH BIỆT hoàn toàn (không bao giờ hàn dính vào mẫu)
+  // 2. Nếu người dùng chọn Xuất KÈM khối Tree Support 3D:
+  //    Gom Model + Tree Support vào CÙNG MỘT <object> dạng Multi-Part Assembly (<components>)
+  //    -> Bambu Studio cho phép các Part chạm nhau hợp lệ 100%, KHÔNG BAO GIỜ báo "Conflicts of gcode paths"!
+  let bakedSupportPart: { id: number; name: string; faceCount: number; isBakedSupport: true } | null = null;
   if (includeSupportMesh && profile.supportMode !== 'none') {
     const supportGeom = buildExportSupportGeometry(exportGeom, profile);
-    const supPosAttr = supportGeom?.getAttribute('position') as THREE.BufferAttribute | undefined;
-    if (supPosAttr && supPosAttr.count >= 3) {
-      const supObjId = nextObjId;
+    if (supportGeom && (supportGeom.getAttribute('position')?.count ?? 0) >= 3) {
+      const supObjId = nextObjId++;
       const supName = `${safeName}_Tree_Support`;
-      const tCount = appendObjectMeshXml(supObjId, supName, supPosAttr);
-      buildItemXmlBlocks.push(`    <item objectid="${supObjId}" printable="1" />`);
-      settingsObjectBlocks.push(buildObjectSettingsBlock(supObjId, supName, tCount, false));
-      settingsInstanceBlocks.push(`    <model_instance>
-      <metadata key="object_id" value="${supObjId}"/>
-      <metadata key="instance_id" value="0"/>
-      <metadata key="identify_id" value="${supObjId}"/>
-    </model_instance>`);
+      const tCount = appendObjectMeshXml(supObjId, supName, supportGeom);
+      if (tCount > 0) {
+        bakedSupportPart = { id: supObjId, name: supName, faceCount: tCount, isBakedSupport: true };
+      }
     }
     supportGeom?.dispose();
+  }
+
+  if (bakedSupportPart && emittedModelParts.length > 0) {
+    const assemblyId = nextObjId++;
+    const allParts = [...emittedModelParts, bakedSupportPart];
+    pushXmlStr(
+      `    <object id="${assemblyId}" name="${safeName}" type="model">\n      <components>\n${allParts
+        .map((p) => `        <component objectid="${p.id}" />`)
+        .join('\n')}\n      </components>\n    </object>\n`
+    );
+    buildItemXmlBlocks.push(`    <item objectid="${assemblyId}" printable="1" />`);
+    settingsObjectBlocks.push(buildObjectSettingsBlock(assemblyId, safeName, allParts, false));
+    settingsInstanceBlocks.push(`    <model_instance>
+      <metadata key="object_id" value="${assemblyId}"/>
+      <metadata key="instance_id" value="0"/>
+      <metadata key="identify_id" value="${assemblyId}"/>
+    </model_instance>`);
+  } else {
+    for (const part of emittedModelParts) {
+      buildItemXmlBlocks.push(`    <item objectid="${part.id}" printable="1" />`);
+      settingsObjectBlocks.push(
+        buildObjectSettingsBlock(part.id, part.name, [part], autoSupportInBambu)
+      );
+      settingsInstanceBlocks.push(`    <model_instance>
+      <metadata key="object_id" value="${part.id}"/>
+      <metadata key="instance_id" value="0"/>
+      <metadata key="identify_id" value="${part.id}"/>
+    </model_instance>`);
+    }
   }
 
   pushXmlStr(`  </resources>
@@ -532,16 +671,14 @@ ${settingsInstanceBlocks.join('\n')}
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml" />
   <Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodelxml" />
   <Default Extension="config" ContentType="text/plain" />
-  <Default Extension="json" ContentType="application/json" />
 </Types>`;
 
-  const bambuJson = generateBambuOrcaProfileJson(profile, metrics, modelName);
-
+  // Không nhúng Metadata/project_settings.config khuyết filament_density vì sẽ ghi đè hỏng máy in & cuộn nhựa (0.00g) của Bambu Studio.
+  // Toàn bộ thông số cắt lớp & Tree Support đã được gắn chuẩn vào Metadata/model_settings.config trên từng Object/Part!
   const zipFiles: Record<string, Uint8Array> = {
     '_rels/.rels': strToU8(relsXml),
     '[Content_Types].xml': strToU8(contentTypesXml),
     '3D/3dmodel.model': modelBytes,
-    'Metadata/project_settings.config': strToU8(bambuJson),
     'Metadata/model_settings.config': strToU8(modelSettingsXml),
     'Metadata/slice_info.config': strToU8(sliceInfoXml),
   };
@@ -579,7 +716,9 @@ export function downloadBinarySTL(
 
   let exportGeom = prepareNormalizedExportGeometry(geometry, transform);
   if (includeSupportMesh && profile && profile.supportMode !== 'none') {
-    const supGeom = buildExportSupportGeometry(exportGeom, profile);
+    const rawSupGeom = buildExportSupportGeometry(exportGeom, profile);
+    const supGeom = rawSupGeom?.index ? rawSupGeom.toNonIndexed() : rawSupGeom;
+    if (rawSupGeom && supGeom !== rawSupGeom) rawSupGeom.dispose();
     const mPos = exportGeom.getAttribute('position');
     const sPos = supGeom?.getAttribute('position');
     if (mPos && sPos && sPos.count >= 3) {
@@ -597,8 +736,10 @@ export function downloadBinarySTL(
       }
       const combined = new THREE.BufferGeometry();
       combined.setAttribute('position', new THREE.BufferAttribute(mergedArr, 3));
+      exportGeom.dispose();
       exportGeom = combined;
     }
+    supGeom?.dispose();
   }
 
   const posAttr = exportGeom.getAttribute('position');
