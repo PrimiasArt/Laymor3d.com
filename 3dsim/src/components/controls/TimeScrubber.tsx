@@ -31,7 +31,7 @@ export function TimeScrubber({
   onInstantFinish,
   defects = [],
 }: TimeScrubberProps) {
-  const speeds: PlaybackSpeed[] = [1, 5, 10, 25, 50, 100];
+  const speeds: PlaybackSpeed[] = [1, 5, 10, 25, 50, 100, 200, 500, 1000];
 
   const percent = state.isCompleted ? 100 : Math.min(99, Math.round(state.currentProgress * 100));
 
@@ -163,17 +163,18 @@ export function TimeScrubber({
         </div>
 
         {/* Right: Speed Multipliers & Instant Finish */}
-        <div className="flex items-center gap-0.5 studio-card p-0.5 rounded-xl overflow-x-auto no-scrollbar max-w-full">
+        <div className="flex items-center gap-0.5 p-0.5 rounded-xl overflow-x-auto no-scrollbar max-w-full">
           {speeds.map((s) => (
             <button
               type="button"
               key={s}
               onClick={() => onSetSpeed(s)}
-              className={`px-1.5 sm:px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-mono transition-all cursor-pointer shrink-0 ${
+              className={`px-1.5 py-1 rounded-lg text-[10px] sm:text-[11px] font-mono transition-all cursor-pointer shrink-0 ${
                 state.playbackSpeed === s
                   ? 'studio-pill-active'
                   : 'studio-pill-inactive font-medium'
               }`}
+              title={`Tốc độ mô phỏng ${s}x`}
             >
               {s}x
             </button>
@@ -183,7 +184,7 @@ export function TimeScrubber({
             type="button"
             onClick={onInstantFinish}
             className={`px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-mono font-semibold transition-all cursor-pointer shrink-0 ${
-              state.isCompleted ? 'studio-gold-badge' : 'studio-pill-inactive'
+              state.isCompleted ? 'studio-pill-active' : 'studio-pill-inactive'
             }`}
             title="Tua tới 100% thành phẩm"
           >

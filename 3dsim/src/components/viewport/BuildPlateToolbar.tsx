@@ -52,14 +52,23 @@ export const BuildPlateToolbar: React.FC<BuildPlateToolbarProps> = ({
     });
   };
 
-  const handleNudge = (dx: number, dz: number) => {
+  const handleNudge = (dx: number, dz: number, dy: number = 0) => {
     const curX = currentTransform.position?.[0] ?? 0;
+    const curY = currentTransform.position?.[1] ?? 0;
     const curZ = currentTransform.position?.[2] ?? 0;
-    const newX = Math.max(-105, Math.min(105, curX + dx));
-    const newZ = Math.max(-105, Math.min(105, curZ + dz));
+    const newX = Number(Math.max(-120, Math.min(120, curX + dx)).toFixed(1));
+    const newY = Number(Math.max(-60, Math.min(220, curY + dy)).toFixed(1));
+    const newZ = Number(Math.max(-120, Math.min(120, curZ + dz)).toFixed(1));
     onChangeTransform({
       ...currentTransform,
-      position: [newX, 0, newZ],
+      position: [newX, newY, newZ],
+    });
+  };
+
+  const handleGroundToBed = () => {
+    onChangeTransform({
+      ...currentTransform,
+      position: [currentTransform.position?.[0] ?? 0, 0, currentTransform.position?.[2] ?? 0],
     });
   };
 
@@ -117,6 +126,7 @@ export const BuildPlateToolbar: React.FC<BuildPlateToolbarProps> = ({
   };
 
   const posX = Math.round(currentTransform.position?.[0] ?? 0);
+  const posY = Math.round(currentTransform.position?.[1] ?? 0);
   const posZ = Math.round(currentTransform.position?.[2] ?? 0);
   const rotXDeg = Math.round((((currentTransform.rotation?.[0] ?? 0) * 180) / Math.PI) % 360);
   const rotYDeg = Math.round((((currentTransform.rotation?.[1] ?? 0) * 180) / Math.PI) % 360);
@@ -125,9 +135,9 @@ export const BuildPlateToolbar: React.FC<BuildPlateToolbarProps> = ({
 
   return (
     <div className="absolute top-13 sm:top-2.5 left-1/2 -translate-x-1/2 z-20 pointer-events-auto flex flex-col items-center select-none max-w-[calc(100%-16px)]">
-      {/* 1. Responsive Gizmo Dock (Wraps cleanly on narrow screens without clipping) */}
-      <div className="flex flex-wrap items-center justify-center gap-1 p-1 rounded-xl glass-panel">
-        <div className="hidden xl:flex items-center gap-2 px-2.5 py-1 border-r studio-border">
+      {/* 1. Single-Line Flat Gizmo Dock */}
+      <div className="flex items-center justify-center gap-0.5 p-1 rounded-xl glass-panel overflow-x-auto no-scrollbar max-w-full">
+        <div className="hidden 2xl:flex items-center gap-1.5 px-2 py-1 border-r studio-border shrink-0">
           <div className="text-[11px] font-mono studio-text-secondary whitespace-nowrap">
             {Math.round(currentDim[0])} × {Math.round(currentDim[2])} × {Math.round(currentDim[1])} mm
           </div>
@@ -136,15 +146,15 @@ export const BuildPlateToolbar: React.FC<BuildPlateToolbarProps> = ({
         <button
           type="button"
           onClick={() => setActiveTab(activeTab === 'move' ? null : 'move')}
-          className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] transition-all cursor-pointer ${
+          className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] whitespace-nowrap shrink-0 transition-all cursor-pointer ${
             activeTab === 'move' ? 'studio-pill-active' : 'studio-pill-inactive font-medium'
           }`}
-          title="Di chuyển mô hình trên bàn in"
+          title="Di chuyển mô hình 3 trục X/Y/Z"
         >
           <span>Vị Trí</span>
-          {posX !== 0 || posZ !== 0 ? (
+          {posX !== 0 || posY !== 0 || posZ !== 0 ? (
             <span className="text-[9px] font-mono px-1 rounded studio-gold-badge">
-              {posX},{posZ}
+              {posX},{posZ},{posY}
             </span>
           ) : null}
         </button>
@@ -152,15 +162,15 @@ export const BuildPlateToolbar: React.FC<BuildPlateToolbarProps> = ({
         <button
           type="button"
           onClick={() => setActiveTab(activeTab === 'rotate' ? null : 'rotate')}
-          className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] transition-all cursor-pointer ${
+          className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] whitespace-nowrap shrink-0 transition-all cursor-pointer ${
             activeTab === 'rotate' ? 'studio-pill-active' : 'studio-pill-inactive font-medium'
           }`}
-          title="Xoay mô hình theo các góc"
+          title="Xoay đồng tâm mô hình theo các góc X/Y/Z"
         >
           <span>Xoay Góc</span>
-          {rotYDeg !== 0 ? (
+          {rotXDeg !== 0 || rotYDeg !== 0 || rotZDeg !== 0 ? (
             <span className="text-[9px] font-mono px-1 rounded studio-gold-badge">
-              {rotYDeg}°
+              {rotXDeg}°/{rotYDeg}°/{rotZDeg}°
             </span>
           ) : null}
         </button>
@@ -168,7 +178,7 @@ export const BuildPlateToolbar: React.FC<BuildPlateToolbarProps> = ({
         <button
           type="button"
           onClick={() => setActiveTab(activeTab === 'scale' ? null : 'scale')}
-          className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] transition-all cursor-pointer ${
+          className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] whitespace-nowrap shrink-0 transition-all cursor-pointer ${
             activeTab === 'scale' ? 'studio-pill-active' : 'studio-pill-inactive font-medium'
           }`}
           title="Phóng to / Thu nhỏ kích thước"
@@ -181,12 +191,12 @@ export const BuildPlateToolbar: React.FC<BuildPlateToolbarProps> = ({
           ) : null}
         </button>
 
-        <div className="w-[1px] h-4 bg-[var(--border-hairline)] mx-0.5 hidden sm:block" />
+        <div className="w-[1px] h-4 bg-[var(--border-hairline)] mx-0.5 hidden sm:block shrink-0" />
 
         <button
           type="button"
           onClick={handleMakeStandUp}
-          className="px-2 py-1 rounded-lg text-[11px] font-medium studio-pill-inactive transition-all cursor-pointer"
+          className="px-2 py-1 rounded-lg text-[11px] font-medium studio-pill-inactive whitespace-nowrap shrink-0 transition-all cursor-pointer"
           title="Dựng đứng mô hình thẳng góc chuẩn (0°, 0°, 0°)"
         >
           <span>Dựng Đứng</span>
@@ -195,7 +205,7 @@ export const BuildPlateToolbar: React.FC<BuildPlateToolbarProps> = ({
         <button
           type="button"
           onClick={onAutoLayFlat}
-          className="px-2.5 py-1 rounded-lg text-[11px] font-semibold studio-gold-badge transition-all cursor-pointer"
+          className="px-2 py-1 rounded-lg text-[11px] font-semibold studio-gold-badge whitespace-nowrap shrink-0 transition-all cursor-pointer"
           title="Tự động lật mặt phẳng tiếp xúc lớn nhất xuống đáy (Auto Lay Flat)"
         >
           <span>Đặt Phẳng</span>
@@ -204,7 +214,7 @@ export const BuildPlateToolbar: React.FC<BuildPlateToolbarProps> = ({
         <button
           type="button"
           onClick={handleFlip180}
-          className="px-2 py-1 rounded-lg text-[11px] font-medium studio-pill-inactive transition-all cursor-pointer"
+          className="px-2 py-1 rounded-lg text-[11px] font-medium studio-pill-inactive whitespace-nowrap shrink-0 transition-all cursor-pointer"
           title="Lật ngược 180° quanh trục X"
         >
           <span>Lật 180°</span>
@@ -213,7 +223,7 @@ export const BuildPlateToolbar: React.FC<BuildPlateToolbarProps> = ({
         <button
           type="button"
           onClick={onResetTransform}
-          className="px-2 py-1 rounded-lg text-[11px] studio-pill-inactive transition-all cursor-pointer font-mono"
+          className="px-2 py-1 rounded-lg text-[11px] studio-pill-inactive whitespace-nowrap shrink-0 transition-all cursor-pointer font-mono"
           title="Khôi phục vị trí, góc xoay và tỉ lệ 100% ban đầu"
         >
           Reset
@@ -245,18 +255,18 @@ export const BuildPlateToolbar: React.FC<BuildPlateToolbarProps> = ({
           {activeTab === 'move' && (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between text-[11px] font-mono px-1">
-                <span className="studio-text-secondary">Tọa Độ Hiện Tại:</span>
+                <span className="studio-text-secondary">Tọa Độ 3D:</span>
                 <span className="studio-text-gold font-bold">
-                  X: {posX > 0 ? `+${posX}` : posX} mm | Y: {posZ > 0 ? `+${posZ}` : posZ} mm
+                  X:{posX} | Y:{posZ} | Z:{posY} mm
                 </span>
               </div>
 
-              <div className="grid grid-cols-3 gap-1.5 max-w-[200px] mx-auto py-1">
+              <div className="grid grid-cols-3 gap-1.5 max-w-[208px] mx-auto py-1">
                 <div />
                 <button
                   type="button"
-                  onClick={() => handleNudge(0, -10)}
-                  className="p-2 rounded-xl studio-card hover:bg-[var(--accent-primary)] hover:text-white font-bold flex flex-col items-center justify-center transition-all cursor-pointer"
+                  onClick={() => handleNudge(0, -10, 0)}
+                  className="p-2 rounded-xl studio-pill-inactive font-bold flex flex-col items-center justify-center transition-all cursor-pointer"
                   title="Dịch về sau (-10mm)"
                 >
                   <ArrowUp className="w-4 h-4" />
@@ -266,8 +276,8 @@ export const BuildPlateToolbar: React.FC<BuildPlateToolbarProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => handleNudge(-10, 0)}
-                  className="p-2 rounded-xl studio-card hover:bg-[var(--accent-primary)] hover:text-white font-bold flex flex-col items-center justify-center transition-all cursor-pointer"
+                  onClick={() => handleNudge(-10, 0, 0)}
+                  className="p-2 rounded-xl studio-pill-inactive font-bold flex flex-col items-center justify-center transition-all cursor-pointer"
                   title="Dịch sang trái (-10mm)"
                 >
                   <ArrowLeft className="w-4 h-4" />
@@ -278,7 +288,7 @@ export const BuildPlateToolbar: React.FC<BuildPlateToolbarProps> = ({
                   type="button"
                   onClick={handleCenter}
                   className="p-2 rounded-xl studio-gold-badge hover:bg-[var(--accent-primary)] hover:text-white font-bold flex flex-col items-center justify-center transition-all cursor-pointer"
-                  title="Căn giữa bàn in (0, 0)"
+                  title="Căn giữa bàn in (0, 0, 0)"
                 >
                   <Crosshair className="w-4 h-4" />
                   <span className="text-[9px]">Căn Giữa</span>
@@ -286,8 +296,8 @@ export const BuildPlateToolbar: React.FC<BuildPlateToolbarProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => handleNudge(10, 0)}
-                  className="p-2 rounded-xl studio-card hover:bg-[var(--accent-primary)] hover:text-white font-bold flex flex-col items-center justify-center transition-all cursor-pointer"
+                  onClick={() => handleNudge(10, 0, 0)}
+                  className="p-2 rounded-xl studio-pill-inactive font-bold flex flex-col items-center justify-center transition-all cursor-pointer"
                   title="Dịch sang phải (+10mm)"
                 >
                   <ArrowRight className="w-4 h-4" />
@@ -297,8 +307,8 @@ export const BuildPlateToolbar: React.FC<BuildPlateToolbarProps> = ({
                 <div />
                 <button
                   type="button"
-                  onClick={() => handleNudge(0, 10)}
-                  className="p-2 rounded-xl studio-card hover:bg-[var(--accent-primary)] hover:text-white font-bold flex flex-col items-center justify-center transition-all cursor-pointer"
+                  onClick={() => handleNudge(0, 10, 0)}
+                  className="p-2 rounded-xl studio-pill-inactive font-bold flex flex-col items-center justify-center transition-all cursor-pointer"
                   title="Dịch về trước (+10mm)"
                 >
                   <ArrowDown className="w-4 h-4" />
@@ -307,8 +317,42 @@ export const BuildPlateToolbar: React.FC<BuildPlateToolbarProps> = ({
                 <div />
               </div>
 
+              {/* Điều khiển độ cao trục Z (Lên / Xuống tự do) */}
+              <div className="pt-1.5 border-t studio-border space-y-1.5">
+                <div className="flex items-center justify-between text-[10px] font-mono px-1">
+                  <span className="studio-text-secondary font-semibold">Độ Cao Lên / Xuống (Z)</span>
+                  <span className="studio-text-gold font-bold">{posY > 0 ? `+${posY}` : posY} mm</span>
+                </div>
+                <div className="grid grid-cols-3 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => handleNudge(0, 0, -5)}
+                    className="py-1.5 rounded-lg studio-pill-inactive text-[10px] font-bold cursor-pointer"
+                    title="Hạ thấp 5mm"
+                  >
+                    ↓ -5mm
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleGroundToBed}
+                    className="py-1.5 rounded-lg studio-gold-badge text-[10px] font-bold cursor-pointer"
+                    title="Đặt đáy chạm bàn in (Z = 0mm)"
+                  >
+                    Hạ Sàn
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleNudge(0, 0, 5)}
+                    className="py-1.5 rounded-lg studio-pill-inactive text-[10px] font-bold cursor-pointer"
+                    title="Nâng lên 5mm"
+                  >
+                    ↑ +5mm
+                  </button>
+                </div>
+              </div>
+
               <p className="text-[10px] studio-text-muted text-center italic">
-                * Mẹo: Kéo rê chuột trái trực tiếp trên mặt bàn in.
+                * Kéo mũi tên 3 trục (X/Y/Z) hoặc giữ Shift + kéo mẫu để nâng/hạ tự do.
               </p>
             </div>
           )}

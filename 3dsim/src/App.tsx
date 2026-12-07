@@ -653,7 +653,7 @@ export default function App() {
     let frameId: number;
 
     const tick = (now: number) => {
-      const deltaSec = (now - lastTime) / 1000;
+      const deltaSec = Math.min(0.1, Math.max(0, (now - lastTime) / 1000));
       lastTime = now;
 
       setSimulationState((prev) => {

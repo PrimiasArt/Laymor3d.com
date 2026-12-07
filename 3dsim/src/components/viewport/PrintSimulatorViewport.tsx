@@ -187,6 +187,11 @@ export function PrintSimulatorViewport({
   const modelRootGroupRef = useRef<THREE.Group | null>(null);
   const worldSliceGroupRef = useRef<THREE.Group | null>(null);
   const worldMinYOffsetRef = useRef<number>(0);
+  const pivotCenterRef = useRef<{ x: number; y: number; z: number }>({ x: 0, y: 0, z: 0 });
+  const isGizmoDraggingRef = useRef<boolean>(false);
+  const dragVerticalStartRef = useRef<{ clientY: number; startPosY: number } | null>(null);
+  const geometryRef = useRef<THREE.BufferGeometry>(geometry);
+  geometryRef.current = geometry;
   const lastOrcaCacheKeyRef = useRef<string>('');
   const modelMeshRef = useRef<THREE.Mesh | null>(null);
   const ghostMeshRef = useRef<THREE.Mesh | null>(null);
@@ -262,7 +267,10 @@ export function PrintSimulatorViewport({
 
   const bakeTransformForOrca = (src: THREE.BufferGeometry, tr: IModelTransform) => {
     src.computeBoundingBox();
-    const origMinY = src.boundingBox?.min.y ?? 0;
+    const origBox = src.boundingBox || new THREE.Box3();
+    const cx = (origBox.min.x + origBox.max.x) * 0.5;
+    const cy = (origBox.min.y + origBox.max.y) * 0.5;
+    const cz = (origBox.min.z + origBox.max.z) * 0.5;
 
     const hasRot =
       Math.abs(tr.rotation[0]) > 1e-4 ||
@@ -271,15 +279,13 @@ export function PrintSimulatorViewport({
     const hasScale = Math.abs(tr.scale - 1) > 1e-4;
     const baked = src.clone();
 
-    if (Math.abs(origMinY) > 1e-5) {
-      baked.translate(0, -origMinY, 0);
-    }
-
+    // Đưa tâm hình học 3D về (0, 0, 0) trước khi xoay đồng tâm & scale -> đồng bộ 100% với modelRootGroup!
+    baked.translate(-cx, -cy, -cz);
     if (hasRot || hasScale) {
       const mat = new THREE.Matrix4().compose(
         new THREE.Vector3(0, 0, 0),
         new THREE.Quaternion().setFromEuler(
-          new THREE.Euler(tr.rotation[0], tr.rotation[1], tr.rotation[2])
+          new THREE.Euler(tr.rotation[0], tr.rotation[1], tr.rotation[2], 'XYZ')
         ),
         new THREE.Vector3(tr.scale, tr.scale, tr.scale)
       );
@@ -288,11 +294,18 @@ export function PrintSimulatorViewport({
 
     baked.computeBoundingBox();
     const postRotMinY = baked.boundingBox?.min.y ?? 0;
-    if (Math.abs(postRotMinY) > 1e-5) {
-      baked.translate(0, -postRotMinY, 0);
-      baked.computeBoundingBox();
-    }
-    return { bakedGeom: baked, minYOffset: postRotMinY };
+    const pivotCenterX = cx * tr.scale;
+    const pivotCenterY = -postRotMinY;
+    const pivotCenterZ = cz * tr.scale;
+    baked.translate(pivotCenterX, pivotCenterY, pivotCenterZ);
+    baked.computeBoundingBox();
+    return {
+      bakedGeom: baked,
+      minYOffset: postRotMinY,
+      pivotCenterX,
+      pivotCenterY,
+      pivotCenterZ,
+    };
   };
 
   const applyFlatTrisToMesh = (mesh: THREE.Mesh | null, flatTris: Float32Array) => {
@@ -325,11 +338,17 @@ export function PrintSimulatorViewport({
 
     let cancelled = false;
     setPaintStatusLabel('Đang chuẩn bị lưới C++ Paint...');
-    const { bakedGeom, minYOffset } = bakeTransformForOrca(geometry, modelTransformRef.current);
+    const { bakedGeom, minYOffset, pivotCenterX, pivotCenterY, pivotCenterZ } =
+      bakeTransformForOrca(geometry, modelTransformRef.current);
     worldMinYOffsetRef.current = minYOffset;
-    if (modelRootGroupRef.current) {
+    pivotCenterRef.current = { x: pivotCenterX, y: pivotCenterY, z: pivotCenterZ };
+    if (modelRootGroupRef.current && !isGizmoDraggingRef.current) {
       const p = modelTransformRef.current.position;
-      modelRootGroupRef.current.position.set(p[0], p[1] - minYOffset, p[2]);
+      modelRootGroupRef.current.position.set(
+        pivotCenterX + p[0],
+        pivotCenterY + p[1],
+        pivotCenterZ + p[2]
+      );
     }
     if (worldSliceGroupRef.current) {
       const p = modelTransformRef.current.position;
@@ -563,21 +582,63 @@ export function PrintSimulatorViewport({
     transformControlsRef.current = transformControls;
 
     transformControls.addEventListener('dragging-changed', (event: any) => {
+      const dragging = Boolean(event.value);
+      isGizmoDraggingRef.current = dragging;
       if (controlsRef.current) {
         controlsRef.current.enabled =
-          !event.value && is360ControlActiveRef.current && active360ToolRef.current === 'orbit';
+          !dragging && is360ControlActiveRef.current && active360ToolRef.current === 'orbit';
+      }
+      // Khi thả tay sau khi xoay đồng tâm: cập nhật lại khoảng cách đáy mới nhẹ nhàng (không giật trong lúc xoay)
+      if (!dragging && modelRootGroupRef.current) {
+        const res = bakeTransformForOrca(geometryRef.current, modelTransformRef.current);
+        res.bakedGeom.dispose();
+        worldMinYOffsetRef.current = res.minYOffset;
+        pivotCenterRef.current = {
+          x: res.pivotCenterX,
+          y: res.pivotCenterY,
+          z: res.pivotCenterZ,
+        };
+        const p = modelTransformRef.current.position;
+        modelRootGroupRef.current.position.set(
+          res.pivotCenterX + p[0],
+          res.pivotCenterY + p[1],
+          res.pivotCenterZ + p[2]
+        );
+        if (worldSliceGroupRef.current) {
+          worldSliceGroupRef.current.position.set(p[0], p[1], p[2]);
+        }
+        if (footprintMeshRef.current) {
+          footprintMeshRef.current.position.set(res.pivotCenterX + p[0], 0.08, res.pivotCenterZ + p[2]);
+        }
       }
     });
 
     transformControls.addEventListener('objectChange', () => {
       if (!modelRootGroupRef.current) return;
-      const rot = modelRootGroupRef.current.rotation;
-      const pos = modelRootGroupRef.current.position;
-      onChangeTransformRef.current({
-        ...modelTransformRef.current,
-        rotation: [rot.x, rot.y, rot.z],
-        position: [pos.x, 0, pos.z],
-      });
+      const tool = active360ToolRef.current;
+      if (tool === 'rotate') {
+        const rot = modelRootGroupRef.current.rotation;
+        onChangeTransformRef.current({
+          ...modelTransformRef.current,
+          rotation: [rot.x, rot.y, rot.z],
+        });
+      } else if (tool === 'move') {
+        const pos = modelRootGroupRef.current.position;
+        const piv = pivotCenterRef.current;
+        const clampedX = Number(Math.max(-120, Math.min(120, pos.x - piv.x)).toFixed(1));
+        const clampedY = Number(Math.max(-60, Math.min(220, pos.y - piv.y)).toFixed(1));
+        const clampedZ = Number(Math.max(-120, Math.min(120, pos.z - piv.z)).toFixed(1));
+        if (worldSliceGroupRef.current) {
+          worldSliceGroupRef.current.position.set(clampedX, clampedY, clampedZ);
+        }
+        if (footprintMeshRef.current) {
+          footprintMeshRef.current.position.set(piv.x + clampedX, 0.08, piv.z + clampedZ);
+        }
+        onChangeTransformRef.current({
+          ...modelTransformRef.current,
+          position: [clampedX, clampedY, clampedZ],
+        });
+      }
     });
 
     // 1.5 Professional Studio Lighting
@@ -762,13 +823,16 @@ export function PrintSimulatorViewport({
       ghostMeshRef.current = null;
     }
 
-    // Đảm bảo model đứng chính xác trên bàn in (Y min = 0)
+    // Đưa tâm hình học 3D của mẫu về đúng gốc (0, 0, 0) để Gizmo xoay đồng tâm hoàn hảo quanh tâm mẫu!
     geometry.computeBoundingBox();
     const bbox = geometry.boundingBox || new THREE.Box3();
-    const minY = bbox.min.y;
+    const cx = (bbox.min.x + bbox.max.x) * 0.5;
+    const cy = (bbox.min.y + bbox.max.y) * 0.5;
+    const cz = (bbox.min.z + bbox.max.z) * 0.5;
 
     const clonedGeom = geometry.clone();
-    clonedGeom.translate(0, -minY, 0);
+    clonedGeom.translate(-cx, -cy, -cz);
+    clonedGeom.computeBoundingBox();
 
     // Chuẩn bị Vertex Colors nếu ở chế độ Heatmap / Defects / Speed
     const isHeatmapActive = showHeatmap || renderMode === 'defects' || renderMode === 'speed';
@@ -1094,9 +1158,9 @@ export function PrintSimulatorViewport({
       }
     }
 
-    // 2.5 Vòng định vị chân đế mô hình trên bàn in (Chỉ hiển thị khi đang ở chế độ 1. Chuẩn Bị)
+    // 2.5 Vòng định vị chân đế mô hình trên bàn in (luôn bám phẳng trên bàn PEI Y=0.08 ngay cả khi xoay/nâng mẫu)
     if (footprintMeshRef.current) {
-      parentGroup.remove(footprintMeshRef.current);
+      footprintMeshRef.current.parent?.remove(footprintMeshRef.current);
       footprintMeshRef.current.geometry.dispose();
       footprintMeshRef.current = null;
     }
@@ -1104,8 +1168,6 @@ export function PrintSimulatorViewport({
     const footBbox = clonedGeom.boundingBox || new THREE.Box3();
     const footDimX = footBbox.max.x - footBbox.min.x;
     const footDimZ = footBbox.max.z - footBbox.min.z;
-    const footCenterX = (footBbox.max.x + footBbox.min.x) / 2;
-    const footCenterZ = (footBbox.max.z + footBbox.min.z) / 2;
     const footRadius = Math.max(footDimX, footDimZ) / 2 + 3;
 
     const ringGeom = new THREE.RingGeometry(footRadius - 0.55, footRadius + 0.25, 48);
@@ -1117,17 +1179,29 @@ export function PrintSimulatorViewport({
       side: THREE.DoubleSide,
     });
     const footprintMesh = new THREE.Mesh(ringGeom, ringMat);
-    footprintMesh.position.set(footCenterX, 0.08, footCenterZ);
+    const initBake = bakeTransformForOrca(geometry, modelTransform);
+    initBake.bakedGeom.dispose();
+    worldMinYOffsetRef.current = initBake.minYOffset;
+    pivotCenterRef.current = {
+      x: initBake.pivotCenterX,
+      y: initBake.pivotCenterY,
+      z: initBake.pivotCenterZ,
+    };
+    footprintMesh.position.set(
+      initBake.pivotCenterX + modelTransform.position[0],
+      0.08,
+      initBake.pivotCenterZ + modelTransform.position[2]
+    );
     footprintMesh.visible = viewMode === 'prepare';
-    parentGroup.add(footprintMesh);
+    sceneRef.current.add(footprintMesh);
     footprintMeshRef.current = footprintMesh;
 
-    // Đồng bộ ngay lập tức vị trí/xoay/tỉ lệ hiện tại (bù độ cao sau xoay để đáy luôn chạm bàn Y = 0)
-    if (modelRootGroupRef.current) {
+    // Đồng bộ ngay lập tức vị trí tâm 3D/xoay đồng tâm/tỉ lệ hiện tại
+    if (modelRootGroupRef.current && !isGizmoDraggingRef.current) {
       modelRootGroupRef.current.position.set(
-        modelTransform.position[0],
-        modelTransform.position[1] - worldMinYOffsetRef.current,
-        modelTransform.position[2]
+        initBake.pivotCenterX + modelTransform.position[0],
+        initBake.pivotCenterY + modelTransform.position[1],
+        initBake.pivotCenterZ + modelTransform.position[2]
       );
       modelRootGroupRef.current.rotation.set(
         modelTransform.rotation[0],
@@ -1291,8 +1365,10 @@ export function PrintSimulatorViewport({
         label: 'Đang cắt Orca C++...',
       });
 
-      const { bakedGeom, minYOffset } = bakeTransformForOrca(geometry, modelTransformRef.current);
+      const { bakedGeom, minYOffset, pivotCenterX, pivotCenterY, pivotCenterZ } =
+        bakeTransformForOrca(geometry, modelTransformRef.current);
       worldMinYOffsetRef.current = minYOffset;
+      pivotCenterRef.current = { x: pivotCenterX, y: pivotCenterY, z: pivotCenterZ };
 
       sliceGeometryWithOrcaWasm(bakedGeom, modelLabel, profile, {
         onProgress: (pct, stageText) => {
@@ -1333,9 +1409,13 @@ export function PrintSimulatorViewport({
           });
 
           const sliceHost = worldSliceGroupRef.current || modelRootGroupRef.current!;
-          if (modelRootGroupRef.current) {
+          if (modelRootGroupRef.current && !isGizmoDraggingRef.current) {
             const p = modelTransformRef.current.position;
-            modelRootGroupRef.current.position.set(p[0], p[1] - minYOffset, p[2]);
+            modelRootGroupRef.current.position.set(
+              pivotCenterX + p[0],
+              pivotCenterY + p[1],
+              pivotCenterZ + p[2]
+            );
           }
           if (worldSliceGroupRef.current) {
             const p = modelTransformRef.current.position;
@@ -1503,15 +1583,28 @@ export function PrintSimulatorViewport({
 
   // 2.6 Đồng bộ Transform khi người dùng tương tác với Bảng Điều Khiển Bàn In hoặc Kéo chuột
   useEffect(() => {
-    const { bakedGeom, minYOffset } = bakeTransformForOrca(geometry, modelTransform);
+    if (isGizmoDraggingRef.current) {
+      if (worldSliceGroupRef.current) {
+        worldSliceGroupRef.current.position.set(
+          modelTransform.position[0],
+          modelTransform.position[1],
+          modelTransform.position[2]
+        );
+      }
+      return;
+    }
+
+    const { bakedGeom, minYOffset, pivotCenterX, pivotCenterY, pivotCenterZ } =
+      bakeTransformForOrca(geometry, modelTransform);
     bakedGeom.dispose();
     worldMinYOffsetRef.current = minYOffset;
+    pivotCenterRef.current = { x: pivotCenterX, y: pivotCenterY, z: pivotCenterZ };
 
     if (modelRootGroupRef.current) {
       modelRootGroupRef.current.position.set(
-        modelTransform.position[0],
-        modelTransform.position[1] - minYOffset,
-        modelTransform.position[2]
+        pivotCenterX + modelTransform.position[0],
+        pivotCenterY + modelTransform.position[1],
+        pivotCenterZ + modelTransform.position[2]
       );
       modelRootGroupRef.current.rotation.set(
         modelTransform.rotation[0],
@@ -1531,9 +1624,16 @@ export function PrintSimulatorViewport({
         modelTransform.position[2]
       );
     }
+    if (footprintMeshRef.current) {
+      footprintMeshRef.current.position.set(
+        pivotCenterX + modelTransform.position[0],
+        0.08,
+        pivotCenterZ + modelTransform.position[2]
+      );
+    }
   }, [geometry, modelTransform]);
 
-  // 2.7 Đồng bộ Khóa An Toàn 360° + OrbitControls + TransformControls Gizmo (Chống xung đột hoàn toàn)
+  // 2.7 Đồng bộ Khóa An Toàn 360° + OrbitControls + TransformControls Gizmo (Di chuyển 3 trục tự do & Xoay đồng tâm 3D)
   useEffect(() => {
     const controls = controlsRef.current;
     const tc = transformControlsRef.current;
@@ -1567,8 +1667,9 @@ export function PrintSimulatorViewport({
       }
       if (tc && modelGroup) {
         tc.setMode('translate');
+        tc.setSpace('world');
         tc.showX = true;
-        tc.showY = false;
+        tc.showY = true;
         tc.showZ = true;
         tc.attach(modelGroup);
       }
@@ -1581,6 +1682,7 @@ export function PrintSimulatorViewport({
       }
       if (tc && modelGroup) {
         tc.setMode('rotate');
+        tc.setSpace('local');
         tc.showX = true;
         tc.showY = true;
         tc.showZ = true;
@@ -2090,14 +2192,25 @@ export function PrintSimulatorViewport({
       isDraggingModelRef.current = true;
       if (controlsRef.current) controlsRef.current.enabled = false;
 
-      const intersectPoint = new THREE.Vector3();
-      raycasterRef.current.ray.intersectPlane(dragPlaneRef.current, intersectPoint);
-      if (intersectPoint) {
-        dragOffsetRef.current.set(
-          modelTransform.position[0] - intersectPoint.x,
-          0,
-          modelTransform.position[2] - intersectPoint.z
-        );
+      if (e.shiftKey) {
+        dragVerticalStartRef.current = {
+          clientY: e.clientY,
+          startPosY: modelTransform.position[1] || 0,
+        };
+      } else {
+        dragVerticalStartRef.current = null;
+        // Dựng mặt phẳng kéo ngang ngay tại độ cao điểm chạm để kéo tự nhiên không giật
+        const hitY = intersects[0].point.y;
+        dragPlaneRef.current.set(new THREE.Vector3(0, 1, 0), -hitY);
+        const intersectPoint = new THREE.Vector3();
+        raycasterRef.current.ray.intersectPlane(dragPlaneRef.current, intersectPoint);
+        if (intersectPoint) {
+          dragOffsetRef.current.set(
+            modelTransform.position[0] - intersectPoint.x,
+            modelTransform.position[1] || 0,
+            modelTransform.position[2] - intersectPoint.z
+          );
+        }
       }
     }
   };
@@ -2125,21 +2238,31 @@ export function PrintSimulatorViewport({
     }
 
     if (isDraggingModelRef.current && is360ControlActive && active360Tool === 'move') {
-      raycasterRef.current.setFromCamera(mousePosRef.current, cameraRef.current);
-      const intersectPoint = new THREE.Vector3();
-      raycasterRef.current.ray.intersectPlane(dragPlaneRef.current, intersectPoint);
-
-      if (intersectPoint) {
-        const targetX = intersectPoint.x + dragOffsetRef.current.x;
-        const targetZ = intersectPoint.z + dragOffsetRef.current.z;
-
-        const clampedX = Math.round(Math.max(-105, Math.min(105, targetX)));
-        const clampedZ = Math.round(Math.max(-105, Math.min(105, targetZ)));
-
+      if (dragVerticalStartRef.current) {
+        const deltaPxY = dragVerticalStartRef.current.clientY - e.clientY;
+        const targetY = dragVerticalStartRef.current.startPosY + deltaPxY * 0.45;
+        const clampedY = Number(Math.max(-60, Math.min(220, targetY)).toFixed(1));
         onChangeTransform({
           ...modelTransform,
-          position: [clampedX, 0, clampedZ],
+          position: [modelTransform.position[0], clampedY, modelTransform.position[2]],
         });
+      } else {
+        raycasterRef.current.setFromCamera(mousePosRef.current, cameraRef.current);
+        const intersectPoint = new THREE.Vector3();
+        raycasterRef.current.ray.intersectPlane(dragPlaneRef.current, intersectPoint);
+
+        if (intersectPoint) {
+          const targetX = intersectPoint.x + dragOffsetRef.current.x;
+          const targetZ = intersectPoint.z + dragOffsetRef.current.z;
+
+          const clampedX = Number(Math.max(-120, Math.min(120, targetX)).toFixed(1));
+          const clampedZ = Number(Math.max(-120, Math.min(120, targetZ)).toFixed(1));
+
+          onChangeTransform({
+            ...modelTransform,
+            position: [clampedX, modelTransform.position[1] || 0, clampedZ],
+          });
+        }
       }
     } else if (containerRef.current) {
       if (!is360ControlActive) {
@@ -2165,6 +2288,7 @@ export function PrintSimulatorViewport({
     }
     if (isDraggingModelRef.current) {
       isDraggingModelRef.current = false;
+      dragVerticalStartRef.current = null;
       if (controlsRef.current) controlsRef.current.enabled = canOrbit;
       if (containerRef.current) containerRef.current.style.cursor = is360ControlActive ? 'grab' : 'default';
     }
@@ -3513,16 +3637,31 @@ export function PrintSimulatorViewport({
             </button>
 
             {active360Tool === 'move' && (
-              <button
-                type="button"
-                onClick={() =>
-                  onChangeTransform({ ...modelTransform, position: [0, 0, 0] })
-                }
-                className="px-2 py-1.5 rounded-xl studio-card hover:border-[var(--accent-gold)] text-[10px] font-bold studio-text-gold cursor-pointer"
-                title="Đưa mẫu về chính giữa bàn in"
-              >
-                Về Giữa
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onChangeTransform({
+                      ...modelTransform,
+                      position: [modelTransform.position[0], 0, modelTransform.position[2]],
+                    })
+                  }
+                  className="px-2 py-1.5 rounded-xl studio-pill-inactive text-[10px] font-bold studio-text-gold cursor-pointer"
+                  title="Hạ mẫu chạm phẳng mặt bàn in (Z = 0mm)"
+                >
+                  Hạ Sàn
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onChangeTransform({ ...modelTransform, position: [0, 0, 0] })
+                  }
+                  className="px-2 py-1.5 rounded-xl studio-pill-inactive text-[10px] font-bold studio-text-gold cursor-pointer"
+                  title="Đưa mẫu về chính giữa bàn in (0, 0, 0)"
+                >
+                  Về Giữa
+                </button>
+              </>
             )}
 
             {active360Tool === 'rotate' && (
@@ -3559,7 +3698,7 @@ export function PrintSimulatorViewport({
                 setIs360ControlActive(false);
                 setActiveGizmoMode(null);
               }}
-              className="px-2 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 text-[10px] font-bold cursor-pointer"
+              className="px-2 py-1.5 rounded-xl bg-transparent hover:bg-rose-500/15 text-rose-500 dark:text-rose-400 text-[10px] font-bold cursor-pointer"
               title="Khóa lại bàn & mẫu để tránh chạm nhầm (Esc)"
             >
               Khóa

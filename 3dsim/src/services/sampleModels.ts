@@ -1356,34 +1356,47 @@ export function parseSTLFile(buffer: ArrayBuffer): THREE.BufferGeometry {
 }
 
 /**
- * Áp dụng Transform (Position, Rotation, Scale) lên BufferGeometry
- * và tự động căn đáy chuẩn xác trên mặt bàn in (Y = 0)
+ * Áp dụng Transform đồng tâm (Position X/Y/Z, Rotation Euler XYZ quanh tâm 3D, Scale) lên BufferGeometry
  */
 export function applyTransformToGeometry(
   baseGeom: THREE.BufferGeometry,
   transform: IModelTransform
 ): THREE.BufferGeometry {
   const geom = baseGeom.clone();
+  geom.computeBoundingBox();
+  const origBox = geom.boundingBox || new THREE.Box3();
+  const cx = (origBox.min.x + origBox.max.x) * 0.5;
+  const cy = (origBox.min.y + origBox.max.y) * 0.5;
+  const cz = (origBox.min.z + origBox.max.z) * 0.5;
 
-  // 1. Phóng to / Thu nhỏ (Scale)
-  if (transform.scale !== 1.0) {
-    geom.scale(transform.scale, transform.scale, transform.scale);
+  // 1. Đưa về tâm hình học 3D -> Xoay đồng tâm chuẩn Euler XYZ & Scale đồng bộ tuyệt đối với Three.js Object3D
+  geom.translate(-cx, -cy, -cz);
+  const hasRot =
+    Math.abs(transform.rotation[0]) > 1e-4 ||
+    Math.abs(transform.rotation[1]) > 1e-4 ||
+    Math.abs(transform.rotation[2]) > 1e-4;
+  const hasScale = Math.abs(transform.scale - 1.0) > 1e-4;
+  if (hasRot || hasScale) {
+    const mat = new THREE.Matrix4().compose(
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(transform.rotation[0], transform.rotation[1], transform.rotation[2], 'XYZ')
+      ),
+      new THREE.Vector3(transform.scale, transform.scale, transform.scale)
+    );
+    geom.applyMatrix4(mat);
   }
 
-  // 2. Xoay theo các trục Euler (Rotation)
-  if (transform.rotation[0] !== 0) geom.rotateX(transform.rotation[0]);
-  if (transform.rotation[1] !== 0) geom.rotateY(transform.rotation[1]);
-  if (transform.rotation[2] !== 0) geom.rotateZ(transform.rotation[2]);
-
-  // 3. Tự động căn đáy tiếp xúc mặt bàn in (Grounding to Y = 0)
+  // 2. Đặt đáy về Y = 0 trước rồi cộng độ cao nâng/hạ tùy ý position[1]
   geom.computeBoundingBox();
   const bbox = geom.boundingBox || new THREE.Box3();
-  geom.translate(0, -bbox.min.y, 0);
+  geom.translate(cx * transform.scale, -bbox.min.y, cz * transform.scale);
 
-  // 4. Di chuyển trên mặt bàn in (Position X, Z) - Giới hạn an toàn trong khổ bàn 256x256mm
-  const clampedX = Math.max(-105, Math.min(105, transform.position[0]));
-  const clampedZ = Math.max(-105, Math.min(105, transform.position[2]));
-  geom.translate(clampedX, 0, clampedZ);
+  // 3. Di chuyển tự do 3 trục (X trái/phải, Y độ cao lên/xuống, Z trước/sau)
+  const clampedX = Math.max(-120, Math.min(120, transform.position[0] || 0));
+  const clampedY = Math.max(-60, Math.min(220, transform.position[1] || 0));
+  const clampedZ = Math.max(-120, Math.min(120, transform.position[2] || 0));
+  geom.translate(clampedX, clampedY, clampedZ);
 
   geom.computeVertexNormals();
   return geom;
