@@ -10,6 +10,7 @@ import {
   Repeat,
   X,
 } from '@/components/icons/MinimalIcons';
+import { ParamHintTooltip } from '@/components/controls/ParamHintTooltip';
 
 interface BuildPlateToolbarProps {
   transform?: IModelTransform;
@@ -109,19 +110,41 @@ export const BuildPlateToolbar: React.FC<BuildPlateToolbarProps> = ({
     handleRotateAxis('x', 180);
   };
 
+  const BED_LIMIT_MM = 256;
+  const SAFE_BED_MM = 230;
+
   const handleSetScale = (scaleValue: number) => {
-    const clamped = Math.max(0.2, Math.min(2.5, scaleValue));
+    if (!Number.isFinite(scaleValue)) return;
+    const clamped = Math.max(0.1, Math.min(5.0, scaleValue));
     onChangeTransform({
       ...currentTransform,
       scale: Number(clamped.toFixed(2)),
     });
   };
 
-  const handleFitMaxBed = () => {
-    const maxDimension = Math.max(currentDim[0], currentDim[2]);
-    if (maxDimension <= 0) return;
+  const handleSetScalePercent = (percentValue: number) => {
+    if (!Number.isFinite(percentValue)) return;
+    handleSetScale(percentValue / 100);
+  };
+
+  // Update uniform scale from an editable target mm on X (width), Y (depth = Three Z), or Z (height = Three Y)
+  const handleSetDimensionMm = (axis: 'x' | 'y' | 'z', targetMm: number) => {
+    if (!Number.isFinite(targetMm) || targetMm <= 0) return;
     const curScale = currentTransform.scale || 1.0;
-    const targetScale = Math.min(2.2, 210 / (maxDimension / curScale));
+    const curAxisMm = axis === 'x' ? currentDim[0] : axis === 'y' ? currentDim[2] : currentDim[1];
+    if (curAxisMm <= 0) return;
+    const baseAxisMm = curAxisMm / curScale;
+    handleSetScale(targetMm / baseAxisMm);
+  };
+
+  const handleFitMaxBed = () => {
+    const curScale = currentTransform.scale || 1.0;
+    const baseX = currentDim[0] / curScale;
+    const baseY = currentDim[1] / curScale; // height (Z in printer)
+    const baseZ = currentDim[2] / curScale; // depth (Y in printer)
+    const maxBase = Math.max(baseX, baseY, baseZ);
+    if (maxBase <= 0) return;
+    const targetScale = Math.min(5.0, Math.max(0.1, SAFE_BED_MM / maxBase));
     handleSetScale(targetScale);
   };
 
@@ -134,7 +157,7 @@ export const BuildPlateToolbar: React.FC<BuildPlateToolbarProps> = ({
   const scalePercent = Math.round((currentTransform.scale ?? 1.0) * 100);
 
   return (
-    <div className="absolute top-13 sm:top-2.5 left-1/2 -translate-x-1/2 z-20 pointer-events-auto flex flex-col items-center select-none max-w-[calc(100%-16px)]">
+    <div className="absolute top-13 sm:top-2.5 left-1/2 -translate-x-1/2 z-40 pointer-events-auto flex flex-col items-center select-none max-w-[calc(100%-16px)]">
       {/* 1. Single-Line Flat Gizmo Dock */}
       <div className="flex items-center justify-center gap-0.5 p-1 rounded-xl glass-panel overflow-x-auto no-scrollbar max-w-full">
         <div className="hidden 2xl:flex items-center gap-1.5 px-2 py-1 border-r studio-border shrink-0">
@@ -177,6 +200,7 @@ export const BuildPlateToolbar: React.FC<BuildPlateToolbarProps> = ({
 
         <button
           type="button"
+          data-testid="buildplate-scale-btn"
           onClick={() => setActiveTab(activeTab === 'scale' ? null : 'scale')}
           className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] whitespace-nowrap shrink-0 transition-all cursor-pointer ${
             activeTab === 'scale' ? 'studio-pill-active' : 'studio-pill-inactive font-medium'
@@ -351,20 +375,27 @@ export const BuildPlateToolbar: React.FC<BuildPlateToolbarProps> = ({
                 </div>
               </div>
 
-              <p className="text-[10px] studio-text-muted text-center italic">
-                * Kéo mũi tên 3 trục (X/Y/Z) hoặc giữ Shift + kéo mẫu để nâng/hạ tự do.
-              </p>
+              <div className="flex justify-center">
+                <ParamHintTooltip
+                  hint="Kéo trực tiếp mũi tên 3 trục (X/Y/Z) trên khung 3D hoặc giữ phím Shift + kéo chuột để nâng/hạ mẫu tự do."
+                  className="text-[10px] studio-text-muted"
+                >
+                  Hướng dẫn kéo 3 trục
+                </ParamHintTooltip>
+              </div>
             </div>
           )}
 
           {/* TAB 2: ROTATE */}
           {activeTab === 'rotate' && (
             <div className="space-y-2.5 pr-0.5">
-              <div className="p-2 rounded-xl studio-gold-badge text-[10px] studio-text-primary leading-tight">
-                <span className="font-bold studio-text-gold">Gizmo Xoay 3D:</span> Kéo các vòng{' '}
-                <span className="text-rose-500 font-bold">Đỏ (X)</span>,{' '}
-                <span className="text-emerald-500 font-bold">Xanh (Y)</span>,{' '}
-                <span className="text-[#1A75FF] dark:text-[#3FA9F5] font-bold">Lam (Z)</span> để xoay tự do.
+              <div className="flex items-center justify-between px-0.5">
+                <ParamHintTooltip
+                  hint="Kéo vòng Đỏ (X), Xanh lá (Y) hoặc Xanh lam (Z) trên Gizmo 3D để xoay đồng tâm quanh tâm hình học của mẫu."
+                  className="text-[10px] font-semibold studio-text-secondary"
+                >
+                  Gizmo xoay đồng tâm 3D
+                </ParamHintTooltip>
               </div>
 
               <div className="grid grid-cols-2 gap-1.5">
@@ -519,42 +550,116 @@ export const BuildPlateToolbar: React.FC<BuildPlateToolbarProps> = ({
 
           {/* TAB 3: SCALE */}
           {activeTab === 'scale' && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between text-[11px] font-mono px-1">
-                <span className="studio-text-secondary">Tỉ Lệ Hiện Tại:</span>
-                <span className="studio-text-gold font-bold">{scalePercent}%</span>
+            <div className="space-y-2.5" data-testid="scale-controls-popover">
+              {/* Direct % input + hover hint */}
+              <div className="flex items-center justify-between gap-2 px-0.5">
+                <ParamHintTooltip
+                  hint="Phóng to / thu nhỏ đồng nhất cả 3 chiều (10%–500%). Bạn có thể kéo thanh trượt, nhập % hoặc nhập trực tiếp kích thước mm từng trục bên dưới."
+                  className="text-[11px] font-semibold studio-text-primary"
+                >
+                  Tỉ Lệ (Scale)
+                </ParamHintTooltip>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    data-testid="scale-percent-input"
+                    min={10}
+                    max={500}
+                    step={5}
+                    value={scalePercent}
+                    onChange={(e) => handleSetScalePercent(Number(e.target.value))}
+                    className="w-16 px-2 py-1 rounded-lg glass-input text-xs font-mono font-bold text-right"
+                  />
+                  <span className="text-[11px] font-mono studio-text-secondary">%</span>
+                </div>
               </div>
 
               <input
                 type="range"
-                min="0.3"
-                max="2.5"
-                step="0.05"
-                value={currentTransform.scale ?? 1.0}
-                onChange={(e) => handleSetScale(Number(e.target.value))}
+                data-testid="scale-range-slider"
+                min={10}
+                max={500}
+                step={1}
+                value={scalePercent}
+                onChange={(e) => handleSetScalePercent(Number(e.target.value))}
                 className="w-full cursor-pointer"
               />
+              <div className="flex justify-between text-[9px] studio-text-muted font-mono px-0.5">
+                <span>10%</span>
+                <span>100%</span>
+                <span>500%</span>
+              </div>
 
-              <div className="grid grid-cols-3 gap-1.5">
+              {/* Editable X / Y / Z (mm) target dimensions */}
+              <div className="grid grid-cols-3 gap-1.5 pt-1 border-t studio-border">
+                {(
+                  [
+                    { key: 'x' as const, label: 'X (Rộng)', val: Number(currentDim[0].toFixed(1)) },
+                    { key: 'y' as const, label: 'Y (Sâu)', val: Number(currentDim[2].toFixed(1)) },
+                    { key: 'z' as const, label: 'Z (Cao)', val: Number(currentDim[1].toFixed(1)) },
+                  ]
+                ).map((ax) => {
+                  const isOver = ax.val > BED_LIMIT_MM;
+                  return (
+                    <div key={ax.key} className="space-y-0.5">
+                      <div className="flex items-center justify-between text-[9px] font-mono px-0.5">
+                        <span className={isOver ? 'text-rose-500 font-bold' : 'studio-text-secondary'}>
+                          {ax.label}
+                        </span>
+                      </div>
+                      <div className="relative">
+                        <input
+                          type="number"
+                          data-testid={`scale-dim-${ax.key}-input`}
+                          min={5}
+                          max={1000}
+                          step={1}
+                          value={ax.val}
+                          onChange={(e) => handleSetDimensionMm(ax.key, Number(e.target.value))}
+                          className={`w-full pl-2 pr-6 py-1 rounded-lg glass-input text-[11px] font-mono font-semibold ${
+                            isOver ? 'text-rose-500 ring-1 ring-rose-500/60' : ''
+                          }`}
+                        />
+                        <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[9px] studio-text-muted pointer-events-none">
+                          mm
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {(currentDim[0] > BED_LIMIT_MM ||
+                currentDim[1] > BED_LIMIT_MM ||
+                currentDim[2] > BED_LIMIT_MM) && (
+                <div className="text-[10px] text-rose-500 font-medium px-1">
+                  Vượt khổ in 256mm — nhấn <strong>Vừa Bàn</strong> để thu gọn an toàn.
+                </div>
+              )}
+
+              {/* Quick Scale Presets */}
+              <div className="grid grid-cols-5 gap-1 pt-0.5">
+                {[50, 75, 100, 150].map((pct) => (
+                  <button
+                    key={pct}
+                    type="button"
+                    data-testid={`scale-preset-${pct}`}
+                    onClick={() => handleSetScalePercent(pct)}
+                    className={`py-1.5 rounded-xl text-[11px] font-mono transition-all cursor-pointer ${
+                      scalePercent === pct
+                        ? 'studio-pill-active font-bold'
+                        : 'studio-pill-inactive font-semibold'
+                    }`}
+                  >
+                    {pct}%
+                  </button>
+                ))}
                 <button
                   type="button"
-                  onClick={() => handleSetScale(0.8)}
-                  className="py-1.5 rounded-xl studio-card hover:bg-[var(--accent-primary)] hover:text-white text-xs font-bold transition-all cursor-pointer"
-                >
-                  80%
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSetScale(1.0)}
-                  className="py-1.5 rounded-xl studio-card hover:bg-[var(--accent-primary)] hover:text-white text-xs font-bold transition-all cursor-pointer"
-                >
-                  100%
-                </button>
-                <button
-                  type="button"
+                  data-testid="scale-fit-bed-btn"
                   onClick={handleFitMaxBed}
-                  className="py-1.5 rounded-xl studio-gold-badge hover:bg-[var(--accent-primary)] hover:text-white text-xs font-bold transition-all cursor-pointer"
-                  title="Tối đa hóa kích thước phủ đầy bàn in"
+                  className="py-1.5 rounded-xl studio-gold-badge hover:bg-[var(--accent-primary)] hover:text-white text-[10px] font-bold transition-all cursor-pointer"
+                  title="Tự động thu phóng vừa khít khổ bàn in 256×256×256mm"
                 >
                   Vừa Bàn
                 </button>

@@ -23,6 +23,7 @@ export function usePrintSlicer() {
   const [fileError, setFileError] = useState<string | null>(null);
 
   // Kích thước thực tế mô hình (mm) - Khởi tạo theo 3D Benchy (60 x 31 x 48 mm)
+  const [baseDimensionsMm, setBaseDimensionsMm] = useState({ x: 60, y: 31, z: 48 });
   const [dimensionsMm, setDimensionsMm] = useState({ x: 60, y: 31, z: 48 });
   const [scalePercent, setScalePercent] = useState<number>(100);
   const [isUniformScale, setIsUniformScale] = useState<boolean>(true);
@@ -87,6 +88,7 @@ export function usePrintSlicer() {
   const loadSampleModel = useCallback((model: ISamplePrintModel) => {
     setCustomModel(null);
     setSelectedModelId(model.id);
+    setBaseDimensionsMm(model.defaultDimensionsMm);
     setDimensionsMm(model.defaultDimensionsMm);
     setScalePercent(100);
     setSupportConfig(prev => ({
@@ -110,6 +112,7 @@ export function usePrintSlicer() {
       const loaded = await CustomModelLoader.loadFromFile(file, mat);
       setCustomModel(loaded);
       setSelectedModelId('custom');
+      setBaseDimensionsMm(loaded.dimensionsMm);
       setDimensionsMm(loaded.dimensionsMm);
       setScalePercent(100);
       setSupportConfig(prev => ({
@@ -147,6 +150,7 @@ export function usePrintSlicer() {
       const loaded = await CustomModelLoader.loadFromUrl(url, fileName, mat);
       setCustomModel(loaded);
       setSelectedModelId('custom');
+      setBaseDimensionsMm(loaded.dimensionsMm);
       setDimensionsMm(loaded.dimensionsMm);
       setScalePercent(100);
       setSupportConfig(prev => ({
@@ -180,34 +184,45 @@ export function usePrintSlicer() {
   const clearCustomModel = useCallback(() => {
     setCustomModel(null);
     setSelectedModelId('benchy');
+    setBaseDimensionsMm({ x: 60, y: 31, z: 48 });
     setDimensionsMm({ x: 60, y: 31, z: 48 });
+    setScalePercent(100);
   }, []);
 
   const updateDimension = useCallback((axis: 'x' | 'y' | 'z', valueMm: number) => {
-    const val = Math.max(5, valueMm);
-    setDimensionsMm(prev => {
-      if (isUniformScale) {
-        const ratio = val / prev[axis];
-        return {
-          x: Math.round(prev.x * ratio),
-          y: Math.round(prev.y * ratio),
-          z: Math.round(prev.z * ratio),
-        };
-      }
-      return { ...prev, [axis]: val };
-    });
-  }, [isUniformScale]);
+    if (!Number.isFinite(valueMm) || valueMm <= 0) return;
+    const val = Math.max(5, Math.min(1000, valueMm));
+    if (isUniformScale) {
+      const baseAxis = Math.max(1, baseDimensionsMm[axis]);
+      const ratio = Math.max(0.1, Math.min(5.0, val / baseAxis));
+      const nextPercent = Math.max(10, Math.min(500, Math.round(ratio * 100)));
+      setScalePercent(nextPercent);
+      setDimensionsMm({
+        x: Math.max(1, Math.round(baseDimensionsMm.x * ratio)),
+        y: Math.max(1, Math.round(baseDimensionsMm.y * ratio)),
+        z: Math.max(1, Math.round(baseDimensionsMm.z * ratio)),
+      });
+    } else {
+      const rounded = Math.round(val);
+      setDimensionsMm(prev => ({ ...prev, [axis]: rounded }));
+      setBaseDimensionsMm(prev => ({
+        ...prev,
+        [axis]: Math.max(1, rounded / Math.max(0.1, scalePercent / 100)),
+      }));
+    }
+  }, [isUniformScale, baseDimensionsMm, scalePercent]);
 
   const updateScale = useCallback((percent: number) => {
-    const clamped = Math.max(20, Math.min(300, percent));
-    const factor = clamped / scalePercent;
+    if (!Number.isFinite(percent)) return;
+    const clamped = Math.max(10, Math.min(500, Math.round(percent)));
+    const factor = clamped / 100;
     setScalePercent(clamped);
-    setDimensionsMm(prev => ({
-      x: Math.round(prev.x * factor),
-      y: Math.round(prev.y * factor),
-      z: Math.round(prev.z * factor),
-    }));
-  }, [scalePercent]);
+    setDimensionsMm({
+      x: Math.max(1, Math.round(baseDimensionsMm.x * factor)),
+      y: Math.max(1, Math.round(baseDimensionsMm.y * factor)),
+      z: Math.max(1, Math.round(baseDimensionsMm.z * factor)),
+    });
+  }, [baseDimensionsMm]);
 
   const updateSupport = useCallback((patch: Partial<ISupportConfig>) => {
     setSupportConfig(prev => ({ ...prev, ...patch }));

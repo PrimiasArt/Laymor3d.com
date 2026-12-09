@@ -23,6 +23,8 @@ import {
   SeamPositionType,
 } from '@/types/simulator';
 import { PRESET_PROFILES, MATERIAL_PALETTE } from '@/services/presetProfiles';
+import { ParamHintTooltip } from './ParamHintTooltip';
+import { FilamentColorDropdown } from './FilamentColorDropdown';
 
 interface ProfileSettingsPanelProps {
   profile: ISimulationProfile;
@@ -306,14 +308,15 @@ export function ProfileSettingsPanel({
                         type="button"
                         key={goal.id}
                         onClick={goal.apply}
-                        className={`p-2 rounded-xl text-left transition-all cursor-pointer border ${
+                        className={`p-2 rounded-xl text-left transition-all cursor-pointer ${
                           goal.isMatch
-                            ? 'studio-pill-active border-[var(--accent-gold)]'
-                            : 'studio-card studio-pill-inactive hover:border-[var(--border-strong)]'
+                            ? 'studio-pill-active'
+                            : 'studio-card studio-pill-inactive'
                         }`}
                       >
-                        <div className="text-[11px] font-bold leading-tight">{goal.title}</div>
-                        <div className="text-[9px] opacity-80 mt-0.5 leading-tight">{goal.sub}</div>
+                        <ParamHintTooltip hint={goal.sub} showIcon={false} className="w-full">
+                          <span className="text-[11px] font-bold leading-tight">{goal.title}</span>
+                        </ParamHintTooltip>
                       </button>
                     ))}
                   </div>
@@ -322,54 +325,54 @@ export function ProfileSettingsPanel({
                 {/* Step 2: Material & Color */}
                 <div className="p-3 rounded-xl studio-card space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold studio-text-primary">
-                      2. Loại Nhựa & Màu Sắc
-                    </span>
+                    <ParamHintTooltip
+                      hint="Chọn loại nhựa in 3D phù hợp mục đích sử dụng và màu sắc hiển thị xem trước trên mô hình."
+                      className="text-[11px] font-bold studio-text-primary"
+                    >
+                      2. Loại Nhựa &amp; Màu Sắc
+                    </ParamHintTooltip>
                     <span className="text-[10px] studio-text-secondary font-mono">
                       {profile.material}
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
                     {[
-                      { id: 'PLA' as MaterialType, label: 'PLA Phổ Thông', sub: 'Đẹp mịn, dễ in nhất' },
-                      { id: 'PETG' as MaterialType, label: 'PETG Dẻo Dai', sub: 'Chịu nước & va đập' },
-                      { id: 'ABS' as MaterialType, label: 'ABS Chịu Nhiệt', sub: 'Cứng cáp, kỹ thuật' },
-                      { id: 'TPU' as MaterialType, label: 'TPU Dẻo Cao Su', sub: 'Uốn dẻo đàn hồi' },
+                      { id: 'PLA' as MaterialType, label: 'PLA Phổ Thông', sub: 'Đẹp mịn, dễ in nhất, phù hợp trưng bày & mô hình.' },
+                      { id: 'PETG' as MaterialType, label: 'PETG Dẻo Dai', sub: 'Chịu nước, va đập tốt và bền ngoài trời hơn PLA.' },
+                      { id: 'ABS' as MaterialType, label: 'ABS Chịu Nhiệt', sub: 'Cứng cáp, chịu nhiệt cao cho chi tiết kỹ thuật.' },
+                      { id: 'TPU' as MaterialType, label: 'TPU Dẻo Cao Su', sub: 'Uốn dẻo đàn hồi chống sốc như cao su.' },
                     ].map((mat) => (
                       <button
                         type="button"
                         key={mat.id}
                         onClick={() => onChangeProfile({ material: mat.id })}
-                        className={`p-2 rounded-xl text-left transition-all cursor-pointer border ${
+                        className={`p-2 rounded-xl text-left transition-all cursor-pointer ${
                           profile.material === mat.id
-                            ? 'studio-pill-active border-[var(--accent-gold)]'
-                            : 'studio-card studio-pill-inactive hover:border-[var(--border-strong)]'
+                            ? 'studio-pill-active'
+                            : 'studio-card studio-pill-inactive'
                         }`}
                       >
-                        <div className="text-[11px] font-bold leading-tight">{mat.label}</div>
-                        <div className="text-[9px] opacity-80 mt-0.5 leading-tight">{mat.sub}</div>
+                        <ParamHintTooltip hint={mat.sub} showIcon={false} className="w-full">
+                          <span className="text-[11px] font-bold leading-tight">{mat.label}</span>
+                        </ParamHintTooltip>
                       </button>
                     ))}
                   </div>
 
                   <div className="flex items-center justify-between pt-2 border-t studio-border">
-                    <span className="text-[10px] studio-text-secondary">Màu nhựa xem trước:</span>
-                    <div className="flex items-center gap-1.5">
-                      {(MATERIAL_PALETTE[profile.material] || MATERIAL_PALETTE.PLA).map((hex) => (
-                        <button
-                          type="button"
-                          key={hex}
-                          onClick={() => onChangeProfile({ materialColor: hex })}
-                          className={`w-5 h-5 rounded-full transition-all cursor-pointer border ${
-                            profile.materialColor === hex
-                              ? 'scale-110 border-[var(--text-primary)] ring-2 ring-[var(--accent-gold)]'
-                              : 'border-black/20 hover:scale-105 opacity-80'
-                          }`}
-                          style={{ backgroundColor: hex }}
-                          title={`Chọn màu ${hex}`}
-                        />
-                      ))}
-                    </div>
+                    <ParamHintTooltip
+                      hint="Click vào ô màu để mở danh sách chọn màu nhựa mô phỏng."
+                      className="text-[10px] studio-text-secondary"
+                      showIcon={false}
+                    >
+                      Màu nhựa:
+                    </ParamHintTooltip>
+                    <FilamentColorDropdown
+                      colors={MATERIAL_PALETTE[profile.material] || MATERIAL_PALETTE.PLA}
+                      value={profile.materialColor}
+                      onChange={(hex) => onChangeProfile({ materialColor: hex })}
+                      testId="basic-color-dropdown"
+                    />
                   </div>
                 </div>
 
@@ -377,12 +380,12 @@ export function ProfileSettingsPanel({
                 <div className="p-3 rounded-xl studio-card space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-[11px] font-bold studio-text-primary">
+                      <ParamHintTooltip
+                        hint="Tự động tạo cây đỡ chống xệ cho các chi tiết nhô ra lơ lửng (khuyên bật)."
+                        className="text-[11px] font-bold studio-text-primary"
+                      >
                         3. Chân Đỡ Chỗ Nhô Ra
-                      </div>
-                      <div className="text-[10px] studio-text-secondary mt-0.5 leading-snug">
-                        Tự động chống xệ cho phần treo lơ lửng (khuyên dùng).
-                      </div>
+                      </ParamHintTooltip>
                     </div>
                     <button
                       type="button"
@@ -405,10 +408,14 @@ export function ProfileSettingsPanel({
                   </div>
                 </div>
 
-                {/* Friendly 360 Control Guide */}
-                <div className="p-2.5 rounded-xl border border-amber-500/25 bg-amber-500/10 text-[10px] studio-text-secondary leading-relaxed">
-                  <span className="font-bold text-amber-500 dark:text-amber-300">Mẹo xoay mẫu: </span>
-                  Nhấn nút tròn <span className="font-mono font-bold">360°</span> ở góc dưới màn hình 3D để mở khóa xoay bàn, di chuyển hoặc xoay mẫu. Khi tắt, màn hình được khóa an toàn để không xoay nhầm.
+                {/* Compact Hover Tip for 360 Control */}
+                <div className="flex items-center justify-between px-1">
+                  <ParamHintTooltip
+                    hint="Nhấn nút tròn 360° ở góc dưới màn hình 3D để mở khóa xoay bàn, di chuyển hoặc xoay mẫu. Khi tắt, màn hình được khóa an toàn để tránh xoay nhầm."
+                    className="text-[10px] font-semibold studio-text-secondary"
+                  >
+                    Mẹo thao tác 360°
+                  </ParamHintTooltip>
                 </div>
 
                 {/* Upgrade to Pro Mode */}
@@ -454,10 +461,13 @@ export function ProfileSettingsPanel({
                   {/* 0. 1-Click Quick Intents for Beginners */}
                   <div className="p-2.5 rounded-xl studio-card space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold studio-text-primary">
+                      <ParamHintTooltip
+                        hint="Áp nhanh bộ thông số chuẩn theo mục đích in chỉ với 1 chạm."
+                        className="text-[11px] font-bold studio-text-primary"
+                      >
                         Chế độ nhanh (1-Chạm)
-                      </span>
-                      <span className="text-[9px] font-mono studio-text-gold">Tự động tối ưu</span>
+                      </ParamHintTooltip>
+                      <span className="text-[9px] font-mono studio-text-gold">1-Chạm</span>
                     </div>
                     <div className="grid grid-cols-3 gap-1.5">
                       {quickIntents.map((qi) => (
@@ -465,18 +475,15 @@ export function ProfileSettingsPanel({
                           key={qi.id}
                           type="button"
                           onClick={qi.apply}
-                          className={`p-2 rounded-xl text-left transition-all cursor-pointer border ${
+                          className={`py-2 px-1.5 rounded-xl text-center transition-all cursor-pointer ${
                             qi.isMatch
-                              ? 'border-[var(--accent-gold)] bg-[var(--accent-gold-bg)]'
-                              : 'studio-card hover:border-[var(--border-strong)]'
+                              ? 'studio-pill-active font-bold'
+                              : 'studio-card studio-pill-inactive font-medium'
                           }`}
                         >
-                          <div className="text-[11px] font-bold studio-text-primary leading-tight">
-                            {qi.title}
-                          </div>
-                          <div className="text-[9px] studio-text-secondary mt-0.5 leading-tight">
-                            {qi.sub}
-                          </div>
+                          <ParamHintTooltip hint={qi.sub} showIcon={false} className="justify-center">
+                            <span className="text-[11px] leading-tight">{qi.title}</span>
+                          </ParamHintTooltip>
                         </button>
                       ))}
                     </div>
@@ -485,9 +492,12 @@ export function ProfileSettingsPanel({
                   {/* 1. System Preset & Nozzle */}
                   <div className="p-3 rounded-xl studio-card space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-semibold studio-text-primary">
-                        Hồ sơ máy in (Bambu Preset)
-                      </span>
+                      <ParamHintTooltip
+                        hint="Bộ thông số chuẩn hóa theo dòng máy Bambu Lab (độ dày lớp, tường, nhiệt độ, tốc độ)."
+                        className="text-[11px] font-semibold studio-text-primary"
+                      >
+                        Hồ sơ máy in
+                      </ParamHintTooltip>
                       <span className="text-[9px] font-mono studio-text-gold uppercase">
                         Kim {profile.nozzleDiameter || 0.4}mm
                       </span>
@@ -505,9 +515,13 @@ export function ProfileSettingsPanel({
                     </select>
 
                     <div className="pt-2 border-t studio-border flex items-center justify-between gap-2">
-                      <span className="text-[10px] studio-text-secondary shrink-0">
+                      <ParamHintTooltip
+                        hint="Đường kính đầu phun: 0.2mm siêu chi tiết, 0.4mm tiêu chuẩn, 0.6–0.8mm in dày & nhanh."
+                        className="text-[10px] studio-text-secondary shrink-0"
+                        showIcon={false}
+                      >
                         Đường kính kim:
-                      </span>
+                      </ParamHintTooltip>
                       <div className="grid grid-cols-4 gap-1 flex-1 max-w-[190px]">
                         {nozzleSizes.map((nz) => (
                           <button
@@ -533,10 +547,12 @@ export function ProfileSettingsPanel({
                     </div>
                   </div>
 
-                  {/* 2. Filament Material & Color Swatch */}
+                  {/* 2. Filament Material & Compact Color Dropdown */}
                   <div className="p-3 rounded-xl studio-card space-y-2.5">
                     <label className="text-[11px] font-semibold studio-text-primary flex items-center justify-between">
-                      <span>Vật liệu nhựa (Filament)</span>
+                      <ParamHintTooltip hint="Loại nhựa in 3D quyết định nhiệt độ đầu phun, bàn nhiệt, mật độ nhựa và độ bền cơ học.">
+                        Vật liệu nhựa (Filament)
+                      </ParamHintTooltip>
                       <span className="text-[10px] font-mono studio-text-secondary">
                         {profile.nozzleTemp}°C / {profile.bedTemp}°C
                       </span>
@@ -560,23 +576,19 @@ export function ProfileSettingsPanel({
                     </div>
 
                     <div className="flex items-center justify-between pt-1.5 border-t studio-border">
-                      <span className="text-[10px] studio-text-secondary">Màu mô hình:</span>
-                      <div className="flex items-center gap-1.5">
-                        {(MATERIAL_PALETTE[profile.material] || MATERIAL_PALETTE.PLA).map((hex) => (
-                          <button
-                            type="button"
-                            key={hex}
-                            onClick={() => onChangeProfile({ materialColor: hex })}
-                            className={`w-4.5 h-4.5 rounded-full transition-all cursor-pointer border ${
-                              profile.materialColor === hex
-                                ? 'scale-115 border-[var(--text-primary)] ring-2 ring-[var(--accent-gold)]'
-                                : 'border-black/20 hover:scale-110 opacity-75'
-                            }`}
-                            style={{ backgroundColor: hex }}
-                            title={hex}
-                          />
-                        ))}
-                      </div>
+                      <ParamHintTooltip
+                        hint="Click vào ô màu để sổ ra danh sách màu nhựa có sẵn cho loại vật liệu đang chọn."
+                        className="text-[10px] studio-text-secondary"
+                        showIcon={false}
+                      >
+                        Màu nhựa:
+                      </ParamHintTooltip>
+                      <FilamentColorDropdown
+                        colors={MATERIAL_PALETTE[profile.material] || MATERIAL_PALETTE.PLA}
+                        value={profile.materialColor}
+                        onChange={(hex) => onChangeProfile({ materialColor: hex })}
+                        testId="pro-color-dropdown"
+                      />
                     </div>
                   </div>
 
@@ -585,7 +597,9 @@ export function ProfileSettingsPanel({
                     <div className="flex justify-between items-center text-[11px]">
                       <span className="studio-text-primary flex items-center gap-1.5 font-semibold">
                         <IconLayers size={12} className="studio-text-gold" />
-                        <span>Độ dày mỗi lớp (Layer)</span>
+                        <ParamHintTooltip hint="Chiều cao mỗi lớp nhựa: 0.08–0.12mm siêu mịn ít lộ vân, 0.20mm chuẩn cân bằng, 0.28–0.32mm in nhanh.">
+                          Độ dày lớp (Layer)
+                        </ParamHintTooltip>
                       </span>
                       <span className="font-mono font-semibold text-[11px] px-2 py-0.5 rounded studio-gold-badge">
                         {profile.layerHeight.toFixed(2)} mm
@@ -601,16 +615,21 @@ export function ProfileSettingsPanel({
                       className="w-full cursor-pointer"
                     />
                     <div className="flex justify-between text-[9px] studio-text-muted font-mono">
-                      <span>0.08 (Siêu mịn)</span>
-                      <span>0.20 (Chuẩn)</span>
-                      <span>0.32 (In nhanh)</span>
+                      <span>0.08 mm</span>
+                      <span>0.20 mm</span>
+                      <span>0.32 mm</span>
                     </div>
                   </div>
 
                   {/* 4. Sparse Infill */}
                   <div className="p-3 rounded-xl studio-card space-y-2">
                     <div className="flex justify-between items-center text-[11px]">
-                      <span className="studio-text-primary font-semibold">Mật độ ruột (Infill)</span>
+                      <ParamHintTooltip
+                        hint="Tỷ lệ nhựa đan ruột bên trong mô hình: 10–15% tiết kiệm cho đồ trưng bày, 25–40% cho chi tiết chịu lực."
+                        className="studio-text-primary font-semibold"
+                      >
+                        Mật độ ruột (Infill)
+                      </ParamHintTooltip>
                       <span className="font-mono font-semibold text-[11px] px-2 py-0.5 rounded studio-gold-badge">
                         {profile.infillDensity}%
                       </span>
@@ -642,7 +661,9 @@ export function ProfileSettingsPanel({
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-semibold studio-text-primary flex items-center gap-1.5">
                         <IconSupport size={12} className="text-emerald-500" />
-                        <span>Cây Đỡ (Tree Support C++)</span>
+                        <ParamHintTooltip hint="Hệ thống cây đỡ nâng đỡ các phần nhô ra (Overhang). Tree C++ tạo cành hữu cơ né mẫu và tiết kiệm nhựa.">
+                          Cây Đỡ (Support)
+                        </ParamHintTooltip>
                       </span>
                       <button
                         type="button"
@@ -681,16 +702,14 @@ export function ProfileSettingsPanel({
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-bold studio-text-primary flex items-center gap-1.5">
                         <IconSupport size={13} className="text-emerald-500" />
-                        <span>Tree Support Hữu Cơ C++</span>
+                        <ParamHintTooltip hint="Nhánh rỗng tự động uốn vòng né vỏ mẫu (0.00mm xuyên mẫu), có lớp đệm đỉnh Interface giúp bóc tách sạch sẽ không để lại sẹo.">
+                          Tree Support Hữu Cơ C++
+                        </ParamHintTooltip>
                       </span>
                       <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 font-bold">
                         ORCA WASM
                       </span>
                     </div>
-                    <p className="text-[10px] studio-text-secondary leading-relaxed">
-                      Nhánh rỗng tự động uốn vòng né vỏ mẫu (<strong>0.00mm xuyên mẫu</strong>), có đệm đỉnh{' '}
-                      <span className="text-fuchsia-500 font-semibold">Interface tím</span> dễ bóc sạch.
-                    </p>
                     <div className="grid grid-cols-2 gap-1.5 pt-0.5">
                       {onOpenSupportAIModal && (
                         <button
@@ -718,7 +737,9 @@ export function ProfileSettingsPanel({
                   {/* 1. Support Mode Selection */}
                   <div className="p-3 rounded-xl studio-card space-y-2">
                     <label className="text-[11px] font-semibold studio-text-primary">
-                      Loại cấu trúc đỡ:
+                      <ParamHintTooltip hint="Chọn kiểu cây đỡ: Tree Hữu Cơ uốn cành tiết kiệm nhựa, dễ bóc; Trụ Lưới (Normal) vững chắc cho đáy phẳng lớn.">
+                        Loại cấu trúc đỡ
+                      </ParamHintTooltip>
                     </label>
                     <div className="grid grid-cols-3 gap-1.5">
                       {(['none', 'tree', 'normal'] as const).map((mode) => (
@@ -742,29 +763,31 @@ export function ProfileSettingsPanel({
                   {profile.supportMode === 'tree' && (
                     <div className="p-3 rounded-xl studio-card space-y-2">
                       <label className="text-[11px] font-semibold studio-text-primary">
-                        Kiểu nhánh Tree Support:
+                        <ParamHintTooltip hint="Chọn hình dáng nhánh cây đỡ phù hợp trọng lượng và độ phức tạp của mô hình.">
+                          Kiểu nhánh Tree Support
+                        </ParamHintTooltip>
                       </label>
                       <div className="grid grid-cols-2 gap-1.5">
                         {[
                           {
                             id: 'organic',
-                            name: 'Organic Tự Nhiên',
-                            desc: 'Thân rỗng mượt, né mẫu tối ưu',
+                            name: 'Organic',
+                            desc: 'Thân rỗng mượt, uốn vòng né vỏ mẫu tối ưu cho tượng & figurine.',
                           },
                           {
                             id: 'slim',
-                            name: 'Slim Tiết Kiệm',
-                            desc: 'Nhánh mảnh, ít tốn nhựa nhất',
+                            name: 'Slim',
+                            desc: 'Nhánh mảnh gọn, tiết kiệm nhựa và rút ngắn thời gian in nhất.',
                           },
                           {
                             id: 'strong',
-                            name: 'Strong Vững Chắc',
-                            desc: 'Thân dày chịu lực cho mẫu lớn',
+                            name: 'Strong',
+                            desc: 'Thân dày chịu lực tốt, chống rung lắc cho mô hình lớn và nặng.',
                           },
                           {
                             id: 'hybrid',
-                            name: 'Hybrid Đa Dụng',
-                            desc: 'Kết hợp cành cây & đỡ phẳng',
+                            name: 'Hybrid',
+                            desc: 'Kết hợp cành cây bên ngoài với trụ thẳng cho mặt đáy phẳng lớn.',
                           },
                         ].map((st) => {
                           const isSelected = (profile.treeStyle || 'organic') === st.id;
@@ -773,21 +796,20 @@ export function ProfileSettingsPanel({
                               type="button"
                               key={st.id}
                               onClick={() => onChangeProfile({ treeStyle: st.id as any })}
-                              className={`p-2 rounded-xl text-left border transition-all cursor-pointer ${
+                              className={`p-2 rounded-xl text-left transition-all cursor-pointer ${
                                 isSelected
-                                  ? 'border-[var(--accent-gold)] bg-[var(--accent-gold-bg)]'
-                                  : 'studio-card hover:border-[var(--border-strong)]'
+                                  ? 'studio-pill-active font-bold'
+                                  : 'studio-card studio-pill-inactive'
                               }`}
                             >
-                              <div className="text-[11px] font-bold studio-text-primary flex items-center justify-between">
-                                <span>{st.name}</span>
-                                {isSelected && (
-                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-                                )}
-                              </div>
-                              <div className="text-[9px] studio-text-secondary mt-0.5 leading-snug">
-                                {st.desc}
-                              </div>
+                              <ParamHintTooltip hint={st.desc} showIcon={false} className="w-full justify-between">
+                                <span className="text-[11px] font-bold flex items-center justify-between w-full">
+                                  <span>{st.name}</span>
+                                  {isSelected && (
+                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                                  )}
+                                </span>
+                              </ParamHintTooltip>
                             </button>
                           );
                         })}
@@ -800,9 +822,12 @@ export function ProfileSettingsPanel({
                     <div className="p-3 rounded-xl studio-card space-y-3">
                       <div className="space-y-1.5">
                         <div className="flex justify-between items-center text-[11px]">
-                          <span className="studio-text-primary font-semibold">
-                            Góc nghiêng cần đỡ (Threshold)
-                          </span>
+                          <ParamHintTooltip
+                            hint="Góc nghiêng tối thiểu so với mặt phẳng ngang sẽ được tạo cây đỡ. 30° là mức chuẩn Bambu; tăng lên sẽ đỡ kỹ hơn."
+                            className="studio-text-primary font-semibold"
+                          >
+                            Góc nghiêng cần đỡ
+                          </ParamHintTooltip>
                           <span className="font-mono font-semibold px-2 py-0.5 rounded studio-gold-badge">
                             {profile.supportAngleThreshold ?? 30}°
                           </span>
@@ -819,17 +844,21 @@ export function ProfileSettingsPanel({
                           className="w-full cursor-pointer"
                         />
                         <div className="flex justify-between text-[9px] studio-text-muted font-mono">
-                          <span>15° (Đỡ ít)</span>
-                          <span>30° (Chuẩn Bambu)</span>
-                          <span>45° (Đỡ kỹ)</span>
+                          <span>10°</span>
+                          <span>30°</span>
+                          <span>55°</span>
                         </div>
                       </div>
 
                       <div className="grid grid-cols-2 gap-2 pt-2 border-t studio-border">
                         <div className="space-y-1">
-                          <span className="text-[10px] studio-text-secondary">
-                            Khe hở bóc đỉnh (Top Z)
-                          </span>
+                          <ParamHintTooltip
+                            hint="Khoảng hở dọc giữa đỉnh cây đỡ và bề mặt mẫu (Top Z Distance). Lớn hơn dễ bóc nhưng mặt đáy hơi xệ; chuẩn 0.20mm."
+                            className="text-[10px] studio-text-secondary"
+                            showIcon={false}
+                          >
+                            Khe hở đỉnh (Top Z)
+                          </ParamHintTooltip>
                           <input
                             type="number"
                             step="0.02"
@@ -843,9 +872,13 @@ export function ProfileSettingsPanel({
                           />
                         </div>
                         <div className="space-y-1">
-                          <span className="text-[10px] studio-text-secondary">
+                          <ParamHintTooltip
+                            hint="Khoảng hở dọc giữa chân cây đỡ và bề mặt mẫu phía dưới (Bottom Z Distance) khi nhánh mọc trên mô hình."
+                            className="text-[10px] studio-text-secondary"
+                            showIcon={false}
+                          >
                             Khe hở đáy (Bot Z)
-                          </span>
+                          </ParamHintTooltip>
                           <input
                             type="number"
                             step="0.02"
@@ -862,7 +895,13 @@ export function ProfileSettingsPanel({
 
                       <div className="grid grid-cols-3 gap-2 pt-2 border-t studio-border">
                         <div className="space-y-1">
-                          <span className="text-[10px] studio-text-secondary">ĐK Nhánh</span>
+                          <ParamHintTooltip
+                            hint="Đường kính cơ sở của nhánh Tree Support (mm). Tăng để thân cây chắc hơn với mẫu cao."
+                            className="text-[10px] studio-text-secondary"
+                            showIcon={false}
+                          >
+                            ĐK Nhánh
+                          </ParamHintTooltip>
                           <input
                             type="number"
                             step="0.2"
@@ -876,7 +915,13 @@ export function ProfileSettingsPanel({
                           />
                         </div>
                         <div className="space-y-1">
-                          <span className="text-[10px] studio-text-secondary">Góc Nhánh</span>
+                          <ParamHintTooltip
+                            hint="Góc vươn tối đa của nhánh cây (độ). Góc lớn giúp cành vươn xa để né thân mẫu."
+                            className="text-[10px] studio-text-secondary"
+                            showIcon={false}
+                          >
+                            Góc Nhánh
+                          </ParamHintTooltip>
                           <input
                             type="number"
                             step="5"
@@ -890,7 +935,13 @@ export function ProfileSettingsPanel({
                           />
                         </div>
                         <div className="space-y-1">
-                          <span className="text-[10px] studio-text-secondary">Đệm Đỉnh</span>
+                          <ParamHintTooltip
+                            hint="Số lớp đệm tiếp xúc (Support Interface Layers) tạo mặt phẳng mịn giúp dễ bóc cây đỡ."
+                            className="text-[10px] studio-text-secondary"
+                            showIcon={false}
+                          >
+                            Đệm Đỉnh
+                          </ParamHintTooltip>
                           <input
                             type="number"
                             min="0"
@@ -906,7 +957,13 @@ export function ProfileSettingsPanel({
 
                       <div className="grid grid-cols-2 gap-2 pt-2 border-t studio-border">
                         <div className="space-y-1">
-                          <span className="text-[10px] studio-text-secondary">Khe XY tránh va chạm (mm)</span>
+                          <ParamHintTooltip
+                            hint="Khoảng cách an toàn theo phương ngang XY giữa cây đỡ và thành mẫu để tránh dính liền."
+                            className="text-[10px] studio-text-secondary"
+                            showIcon={false}
+                          >
+                            Khe XY (mm)
+                          </ParamHintTooltip>
                           <input
                             type="number"
                             step="0.05"
@@ -920,7 +977,13 @@ export function ProfileSettingsPanel({
                           />
                         </div>
                         <div className="space-y-1">
-                          <span className="text-[10px] studio-text-secondary">Mở rộng vùng đỡ (mm)</span>
+                          <ParamHintTooltip
+                            hint="Mở rộng hoặc thu hẹp vùng phủ cây đỡ theo phương ngang (mm) xung quanh vùng overhang."
+                            className="text-[10px] studio-text-secondary"
+                            showIcon={false}
+                          >
+                            Mở rộng vùng đỡ
+                          </ParamHintTooltip>
                           <input
                             type="number"
                             step="0.2"
@@ -937,7 +1000,13 @@ export function ProfileSettingsPanel({
 
                       <div className="grid grid-cols-2 gap-2">
                         <div className="space-y-1">
-                          <span className="text-[10px] studio-text-secondary">Mật độ đỉnh Tree (%)</span>
+                          <ParamHintTooltip
+                            hint="Mật độ cành nhỏ chia nhánh tại vùng đầu tiếp xúc mặt mẫu (%)."
+                            className="text-[10px] studio-text-secondary"
+                            showIcon={false}
+                          >
+                            Mật độ đỉnh (%)
+                          </ParamHintTooltip>
                           <input
                             type="number"
                             step="5"
@@ -951,7 +1020,13 @@ export function ProfileSettingsPanel({
                           />
                         </div>
                         <div className="space-y-1">
-                          <span className="text-[10px] studio-text-secondary">Khoảng cách đệm (mm)</span>
+                          <ParamHintTooltip
+                            hint="Khoảng cách giữa các đường nét trên lớp đệm đỉnh (mm). Nhỏ hơn đỡ mịn hơn; chuẩn 0.4–0.5mm."
+                            className="text-[10px] studio-text-secondary"
+                            showIcon={false}
+                          >
+                            Khoảng cách đệm
+                          </ParamHintTooltip>
                           <input
                             type="number"
                             step="0.1"
@@ -967,14 +1042,12 @@ export function ProfileSettingsPanel({
                       </div>
 
                       <div className="flex items-center justify-between pt-2 border-t studio-border">
-                        <div>
-                          <div className="text-[11px] studio-text-primary font-medium">
-                            Chỉ mọc từ mặt bàn in
-                          </div>
-                          <div className="text-[9px] studio-text-secondary">
-                            Tránh để lại vết sẹo trên mặt lưng mẫu
-                          </div>
-                        </div>
+                        <ParamHintTooltip
+                          hint="Chỉ cho phép cây đỡ mọc từ mặt bàn in lên, tránh để lại vết sẹo trên bề mặt mô hình."
+                          className="text-[11px] studio-text-primary font-medium"
+                        >
+                          Chỉ mọc từ mặt bàn in
+                        </ParamHintTooltip>
                         <input
                           type="checkbox"
                           checked={profile.supportOnBuildPlateOnly !== false}
@@ -986,14 +1059,12 @@ export function ProfileSettingsPanel({
                       </div>
 
                       <div className="flex items-center justify-between pt-2 border-t studio-border">
-                        <div>
-                          <div className="text-[11px] studio-text-primary font-medium">
-                            Xem Nhanh Mẫu Siêu Cao (Fast Preview)
-                          </div>
-                          <div className="text-[9px] studio-text-secondary">
-                            Tắt mặc định để giữ nguyên 100% chiều cao lớp thực
-                          </div>
-                        </div>
+                        <ParamHintTooltip
+                          hint="Giảm độ phân giải xem trước cho mẫu siêu cao để cắt lớp nhanh hơn. Tắt mặc định để giữ nguyên 100% chiều cao lớp thực."
+                          className="text-[11px] studio-text-primary font-medium"
+                        >
+                          Xem nhanh mẫu siêu cao
+                        </ParamHintTooltip>
                         <input
                           type="checkbox"
                           checked={Boolean(profile.fastPreviewMode)}
@@ -1009,10 +1080,12 @@ export function ProfileSettingsPanel({
                   {/* 4. Bed Adhesion (Brim & Raft) */}
                   <div className="p-3 rounded-xl studio-card space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-semibold studio-text-primary">
-                        Vành Bám Bàn (Brim &amp; Raft):
-                      </span>
-                      <span className="text-[9px] font-mono studio-text-gold">Chống bong đáy</span>
+                      <ParamHintTooltip
+                        hint="Vành nhựa bám mở rộng quanh chân mẫu giúp chống cong vênh, chống bong đáy khi in mẫu cao hoặc đáy nhỏ."
+                        className="text-[11px] font-semibold studio-text-primary"
+                      >
+                        Vành Bám Bàn (Brim &amp; Raft)
+                      </ParamHintTooltip>
                     </div>
                     <select
                       value={profile.brimEnabled ? profile.brimType || 'outer_only' : 'none'}
@@ -1071,9 +1144,12 @@ export function ProfileSettingsPanel({
                   {/* Wall Loops */}
                   <div className="p-3 rounded-xl studio-card space-y-2">
                     <div className="flex justify-between items-center text-[11px]">
-                      <span className="studio-text-primary font-semibold">
+                      <ParamHintTooltip
+                        hint="Số lớp vỏ bao quanh chu vi mẫu. Tăng số vòng tường giúp chi tiết cứng cáp và chịu lực hơn nhiều so với chỉ tăng Infill."
+                        className="studio-text-primary font-semibold"
+                      >
                         Số vòng tường (Wall Loops)
-                      </span>
+                      </ParamHintTooltip>
                       <span className="font-mono font-semibold px-2 py-0.5 rounded studio-gold-badge">
                         {profile.wallLoops} vòng
                       </span>
@@ -1087,15 +1163,18 @@ export function ProfileSettingsPanel({
                       onChange={(e) => onChangeProfile({ wallLoops: Number(e.target.value) })}
                       className="w-full cursor-pointer"
                     />
-                    <div className="text-[10px] studio-text-secondary">
-                      Tăng số vòng tường giúp chi tiết cứng cáp hơn nhiều so với chỉ tăng Infill.
-                    </div>
                   </div>
 
                   {/* Line Width */}
                   <div className="grid grid-cols-2 gap-2">
                     <div className="p-2.5 rounded-xl studio-card space-y-1">
-                      <span className="text-[10px] studio-text-secondary">Bề rộng nét (mm)</span>
+                      <ParamHintTooltip
+                        hint="Độ rộng đường nhựa đùn tiêu chuẩn (mm), thường bằng 105% đường kính đầu phun."
+                        className="text-[10px] studio-text-secondary"
+                        showIcon={false}
+                      >
+                        Bề rộng nét (mm)
+                      </ParamHintTooltip>
                       <input
                         type="number"
                         step="0.02"
@@ -1107,7 +1186,13 @@ export function ProfileSettingsPanel({
                       />
                     </div>
                     <div className="p-2.5 rounded-xl studio-card space-y-1">
-                      <span className="text-[10px] studio-text-secondary">Nét vỏ ngoài (mm)</span>
+                      <ParamHintTooltip
+                        hint="Độ rộng đường nhựa lớp vỏ ngoài cùng, ảnh hưởng trực tiếp độ sắc nét chi tiết bề mặt."
+                        className="text-[10px] studio-text-secondary"
+                        showIcon={false}
+                      >
+                        Nét vỏ ngoài (mm)
+                      </ParamHintTooltip>
                       <input
                         type="number"
                         step="0.02"
@@ -1125,7 +1210,13 @@ export function ProfileSettingsPanel({
                   {/* Top / Bottom Shell Layers */}
                   <div className="grid grid-cols-3 gap-2">
                     <div className="p-2.5 rounded-xl studio-card space-y-1">
-                      <span className="text-[10px] studio-text-secondary">Lớp Nóc</span>
+                      <ParamHintTooltip
+                        hint="Số lớp nhựa đặc đóng kín mặt đỉnh mẫu, giúp mặt trên phẳng mịn không bị lõm (pillowing)."
+                        className="text-[10px] studio-text-secondary"
+                        showIcon={false}
+                      >
+                        Lớp Nóc
+                      </ParamHintTooltip>
                       <input
                         type="number"
                         min="1"
@@ -1136,7 +1227,13 @@ export function ProfileSettingsPanel({
                       />
                     </div>
                     <div className="p-2.5 rounded-xl studio-card space-y-1">
-                      <span className="text-[10px] studio-text-secondary">Lớp Đáy</span>
+                      <ParamHintTooltip
+                        hint="Số lớp nhựa đặc ở đáy mẫu tiếp xúc bàn in."
+                        className="text-[10px] studio-text-secondary"
+                        showIcon={false}
+                      >
+                        Lớp Đáy
+                      </ParamHintTooltip>
                       <input
                         type="number"
                         min="1"
@@ -1149,7 +1246,13 @@ export function ProfileSettingsPanel({
                       />
                     </div>
                     <div className="p-2.5 rounded-xl studio-card space-y-1">
-                      <span className="text-[10px] studio-text-secondary">Overlap %</span>
+                      <ParamHintTooltip
+                        hint="Độ ăn khớp giữa lưới ruột Infill và tường trong (%), giúp liên kết khối chắc chắn."
+                        className="text-[10px] studio-text-secondary"
+                        showIcon={false}
+                      >
+                        Overlap %
+                      </ParamHintTooltip>
                       <input
                         type="number"
                         min="5"
@@ -1166,10 +1269,12 @@ export function ProfileSettingsPanel({
                   {/* Z-Seam */}
                   <div className="p-3 rounded-xl studio-card space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <label className="text-[11px] font-semibold studio-text-primary">
-                        Vị trí đường nối Z-Seam:
-                      </label>
-                      <span className="text-[9px] font-mono studio-text-gold">3D trực tiếp</span>
+                      <ParamHintTooltip
+                        hint="Điểm bắt đầu/kết thúc mỗi vòng lớp (Z-Seam). Chọn Aligned để giấu khéo vào các góc khuất."
+                        className="text-[11px] font-semibold studio-text-primary"
+                      >
+                        Vị trí đường nối Z-Seam
+                      </ParamHintTooltip>
                     </div>
                     <select
                       value={profile.seamPosition || 'aligned'}
@@ -1178,24 +1283,22 @@ export function ProfileSettingsPanel({
                       }
                       className="w-full px-3 py-1.5 rounded-lg glass-input text-xs font-medium cursor-pointer"
                     >
-                      <option value="aligned">Aligned (Giấu vào góc cạnh)</option>
-                      <option value="nearest">Nearest (Gần nhất — In nhanh)</option>
-                      <option value="back">Back (Giấu ra mặt lưng sau)</option>
-                      <option value="random">Random (Phân tán ngẫu nhiên)</option>
+                      <option value="aligned">Aligned (Giấu góc cạnh)</option>
+                      <option value="nearest">Nearest (Gần nhất)</option>
+                      <option value="back">Back (Mặt lưng sau)</option>
+                      <option value="random">Random (Ngẫu nhiên)</option>
                     </select>
                   </div>
 
                   {/* Ironing & Fuzzy Skin */}
                   <div className="p-3 rounded-xl studio-card space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <div>
-                        <div className="text-[11px] font-semibold studio-text-primary">
-                          Là mịn mặt đỉnh (Ironing)
-                        </div>
-                        <div className="text-[10px] studio-text-secondary">
-                          Làm bóng phẳng các bề mặt nằm ngang trên cùng
-                        </div>
-                      </div>
+                      <ParamHintTooltip
+                        hint="Đầu phun đi lượt là mịn với lượng nhựa nhỏ trên các mặt phẳng nằm ngang trên cùng để bề mặt bóng phẳng."
+                        className="text-[11px] font-semibold studio-text-primary"
+                      >
+                        Là mịn mặt đỉnh (Ironing)
+                      </ParamHintTooltip>
                       <input
                         type="checkbox"
                         checked={Boolean(profile.ironingEnabled)}
@@ -1206,9 +1309,12 @@ export function ProfileSettingsPanel({
 
                     <div className="pt-2 border-t studio-border space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-semibold studio-text-primary">
+                        <ParamHintTooltip
+                          hint="Tạo hiệu ứng bề mặt sần nhám nghệ thuật giúp che vết vân lớp và tăng độ bám tay."
+                          className="text-[11px] font-semibold studio-text-primary"
+                        >
                           Tạo nhám vỏ (Fuzzy Skin)
-                        </span>
+                        </ParamHintTooltip>
                         <span className="text-[10px] font-mono studio-text-gold">
                           {profile.fuzzySkin || 'none'}
                         </span>
@@ -1270,7 +1376,9 @@ export function ProfileSettingsPanel({
                     <div className="flex justify-between items-center text-[11px]">
                       <span className="studio-text-primary font-semibold flex items-center gap-1.5">
                         <IconVelocity size={12} className="studio-text-gold" />
-                        <span>Tốc độ in chuẩn</span>
+                        <ParamHintTooltip hint="Tốc độ di chuyển đầu phun khi in (mm/s). Giảm tốc độ giúp bề mặt bóng đẹp và ít rung sọc hơn.">
+                          Tốc độ in chuẩn
+                        </ParamHintTooltip>
                       </span>
                       <span className="font-mono font-semibold px-2 py-0.5 rounded studio-gold-badge">
                         {profile.printSpeed} mm/s
@@ -1288,7 +1396,13 @@ export function ProfileSettingsPanel({
 
                     <div className="grid grid-cols-2 gap-2 pt-1.5 border-t studio-border">
                       <div className="space-y-1">
-                        <span className="text-[10px] studio-text-secondary">Tường ngoài (mm/s)</span>
+                        <ParamHintTooltip
+                          hint="Tốc độ in lớp tường ngoài cùng. Chậm hơn tốc độ chung để vỏ ngoài bóng đều và chính xác kích thước."
+                          className="text-[10px] studio-text-secondary"
+                          showIcon={false}
+                        >
+                          Tường ngoài (mm/s)
+                        </ParamHintTooltip>
                         <input
                           type="number"
                           value={profile.outerWallSpeed || Math.round(profile.printSpeed * 0.6)}
@@ -1299,7 +1413,13 @@ export function ProfileSettingsPanel({
                         />
                       </div>
                       <div className="space-y-1">
-                        <span className="text-[10px] studio-text-secondary">Chạy không tải</span>
+                        <ParamHintTooltip
+                          hint="Tốc độ di chuyển đầu phun giữa các vùng khi không đùn nhựa (Travel Speed)."
+                          className="text-[10px] studio-text-secondary"
+                          showIcon={false}
+                        >
+                          Chạy không tải
+                        </ParamHintTooltip>
                         <input
                           type="number"
                           value={profile.travelSpeed || 500}
@@ -1314,12 +1434,20 @@ export function ProfileSettingsPanel({
                   <div className="p-3 rounded-xl studio-card space-y-2.5">
                     <div className="flex items-center gap-1.5 text-[11px] font-semibold studio-text-primary">
                       <IconThermal size={12} className="studio-text-gold" />
-                      <span>Nhiệt độ &amp; Làm mát</span>
+                      <ParamHintTooltip hint="Thiết lập nhiệt độ nóng chảy nhựa và làm mát từng lớp để chống cong vênh, chảy xệ.">
+                        Nhiệt độ &amp; Làm mát
+                      </ParamHintTooltip>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2">
                       <div className="space-y-1">
-                        <span className="text-[10px] studio-text-secondary">Đầu phun (°C)</span>
+                        <ParamHintTooltip
+                          hint="Nhiệt độ đầu phun (°C): PLA ~210–220°C, PETG ~245–255°C, ABS ~260–270°C."
+                          className="text-[10px] studio-text-secondary"
+                          showIcon={false}
+                        >
+                          Đầu phun (°C)
+                        </ParamHintTooltip>
                         <input
                           type="number"
                           step="5"
@@ -1331,7 +1459,13 @@ export function ProfileSettingsPanel({
                         />
                       </div>
                       <div className="space-y-1">
-                        <span className="text-[10px] studio-text-secondary">Bàn nhiệt (°C)</span>
+                        <ParamHintTooltip
+                          hint="Nhiệt độ bàn nhiệt giúp lớp đầu tiên bám chắc: PLA ~55°C, PETG ~70°C, ABS ~95–100°C."
+                          className="text-[10px] studio-text-secondary"
+                          showIcon={false}
+                        >
+                          Bàn nhiệt (°C)
+                        </ParamHintTooltip>
                         <input
                           type="number"
                           step="5"
@@ -1346,7 +1480,13 @@ export function ProfileSettingsPanel({
 
                     <div className="pt-1.5 border-t studio-border space-y-1">
                       <div className="flex justify-between text-[10px]">
-                        <span className="studio-text-secondary">Quạt làm mát chi tiết (Part Fan)</span>
+                        <ParamHintTooltip
+                          hint="Công suất quạt thổi làm nguội nhựa ngay sau khi đùn. PLA cần 100%, ABS nên giảm thấp để tránh nứt lớp."
+                          className="studio-text-secondary"
+                          showIcon={false}
+                        >
+                          Quạt làm mát (Part Fan)
+                        </ParamHintTooltip>
                         <span className="font-mono studio-text-gold font-bold">
                           {profile.coolingFanSpeed}%
                         </span>
@@ -1370,7 +1510,9 @@ export function ProfileSettingsPanel({
                     <div className="flex justify-between items-center text-[11px]">
                       <span className="studio-text-primary font-semibold flex items-center gap-1.5">
                         <IconFlow size={12} className="studio-text-gold" />
-                        <span>Lưu lượng đùn tối đa</span>
+                        <ParamHintTooltip hint="Giới hạn thể tích nhựa nóng chảy tối đa mỗi giây (mm³/s), tránh hiện tượng thiếu nhựa khi in nhanh.">
+                          Lưu lượng đùn tối đa
+                        </ParamHintTooltip>
                       </span>
                       <span className="font-mono font-semibold studio-text-gold">
                         {profile.flowRateMm3s || 21} mm³/s
@@ -1388,7 +1530,13 @@ export function ProfileSettingsPanel({
 
                     <div className="grid grid-cols-3 gap-2 pt-1.5 border-t studio-border">
                       <div className="space-y-1">
-                        <span className="text-[10px] studio-text-secondary">Flow Ratio</span>
+                        <ParamHintTooltip
+                          hint="Hệ số bù lưu lượng đùn nhựa (chuẩn Bambu PLA = 0.98)."
+                          className="text-[10px] studio-text-secondary"
+                          showIcon={false}
+                        >
+                          Flow Ratio
+                        </ParamHintTooltip>
                         <input
                           type="number"
                           step="0.01"
@@ -1400,7 +1548,13 @@ export function ProfileSettingsPanel({
                         />
                       </div>
                       <div className="space-y-1">
-                        <span className="text-[10px] studio-text-secondary">Rút nhựa</span>
+                        <ParamHintTooltip
+                          hint="Độ dài kéo ngược sợi nhựa (mm) khi nhấc đầu phun để chống kéo chỉ tơ (stringing)."
+                          className="text-[10px] studio-text-secondary"
+                          showIcon={false}
+                        >
+                          Rút nhựa
+                        </ParamHintTooltip>
                         <input
                           type="number"
                           step="0.2"
@@ -1414,7 +1568,13 @@ export function ProfileSettingsPanel({
                         />
                       </div>
                       <div className="space-y-1">
-                        <span className="text-[10px] studio-text-secondary">Z-Hop (mm)</span>
+                        <ParamHintTooltip
+                          hint="Độ nhấc đầu phun theo trục Z (mm) khi di chuyển qua vùng trống để tránh quẹt gãy cây đỡ."
+                          className="text-[10px] studio-text-secondary"
+                          showIcon={false}
+                        >
+                          Z-Hop (mm)
+                        </ParamHintTooltip>
                         <input
                           type="number"
                           step="0.1"

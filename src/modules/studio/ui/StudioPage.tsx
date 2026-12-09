@@ -297,7 +297,7 @@ function StudioInner() {
             sampleId: selectedModelId,
             modelName: currentName,
             stlBuffer,
-            scale: Math.max(0.2, Math.min(3.0, scalePercent / 100)),
+            scale: Math.max(0.1, Math.min(5.0, scalePercent / 100)),
             viewMode: viewModeOverride,
             profile: {
               materialColor: viewerOptions.materialColor,

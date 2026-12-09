@@ -1,7 +1,8 @@
 'use client';
 
-import React from 'react';
-import { RotateCw, Grid, Eye, Palette, Layers, Compass, Ruler } from '@/components/icons/MinimalIcons';
+import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { RotateCw, Grid, Eye, Palette, Layers, Compass, Ruler, Check } from '@/components/icons/MinimalIcons';
 import { ViewerOptions, OrientationDeg } from '@/hooks/useModelViewer';
 
 interface ViewerToolbarProps {
@@ -28,6 +29,9 @@ const COLOR_PRESETS = [
   { name: 'Matte Grey', color: '#64748b' },
   { name: 'Silk Gold', color: '#eab308' },
   { name: 'Emerald Green', color: '#10b981' },
+  { name: 'Terracotta', color: '#c2410c' },
+  { name: 'Pure White', color: '#f8fafc' },
+  { name: 'Matte Black', color: '#1f2937' },
 ];
 
 export function ViewerToolbar({
@@ -44,6 +48,62 @@ export function ViewerToolbar({
   onQuickGenerateTreeSupport,
   onPreviewLiveCppTree,
 }: ViewerToolbarProps) {
+  const [colorMenuOpen, setColorMenuOpen] = useState(false);
+  const colorTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const colorMenuRef = useRef<HTMLDivElement | null>(null);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number }>({
+    top: 0,
+    left: 0,
+    width: 192,
+  });
+
+  const activeColorPreset =
+    COLOR_PRESETS.find((p) => p.color.toLowerCase() === (options.materialColor || '').toLowerCase()) || {
+      name: options.materialColor?.toUpperCase() || 'Màu nhựa',
+      color: options.materialColor || '#6366f1',
+    };
+
+  const updateColorMenuPos = () => {
+    const el = colorTriggerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const width = 196;
+    const estHeight = Math.min(280, COLOR_PRESETS.length * 36 + 16);
+    const openUp = rect.bottom + estHeight + 10 > window.innerHeight && rect.top > estHeight + 10;
+    const left = Math.max(8, Math.min(window.innerWidth - width - 8, rect.right - width));
+    setMenuPos({
+      top: openUp ? rect.top - estHeight - 6 : rect.bottom + 6,
+      left,
+      width,
+    });
+  };
+
+  useEffect(() => {
+    if (!colorMenuOpen) return;
+    updateColorMenuPos();
+
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (colorTriggerRef.current?.contains(target) || colorMenuRef.current?.contains(target)) return;
+      setColorMenuOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setColorMenuOpen(false);
+    };
+    const onScroll = () => updateColorMenuPos();
+
+    document.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onScroll);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [colorMenuOpen]);
+
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 vision-glass rounded-2xl text-white">
       {/* Toggles & View Mode */}
@@ -208,25 +268,89 @@ export function ViewerToolbar({
         </div>
       )}
 
-      {/* Color Presets */}
-      <div className="flex items-center gap-2">
-        <span className="text-xs text-white/60 hidden sm:inline flex items-center gap-1">
-          <Palette className="w-3 h-3" /> Màu:
-        </span>
-        <div className="flex items-center gap-1.5">
-          {COLOR_PRESETS.map((p) => (
-            <button
-              key={p.color}
-              type="button"
-              onClick={() => onColorChange(p.color)}
-              title={p.name}
-              className={`w-5 h-5 rounded-full transition-all border ${
-                options.materialColor === p.color ? 'scale-125 border-white ring-2 ring-white/50' : 'border-white/20 hover:scale-110'
-              }`}
-              style={{ backgroundColor: p.color }}
-            />
-          ))}
-        </div>
+      {/* Compact Single-Cell Color Dropdown */}
+      <div className="relative flex items-center">
+        <button
+          ref={colorTriggerRef}
+          type="button"
+          data-testid="studio-color-dropdown-trigger"
+          aria-haspopup="listbox"
+          aria-expanded={colorMenuOpen}
+          onClick={() => {
+            if (!colorMenuOpen) updateColorMenuPos();
+            setColorMenuOpen((prev) => !prev);
+          }}
+          className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900/90 hover:bg-slate-800 text-white text-xs font-semibold transition-all cursor-pointer border border-slate-700/70 shadow-xs"
+          title="Nhấn để chọn màu nhựa"
+        >
+          <Palette className="w-3.5 h-3.5 text-white/75" />
+          <span
+            className="w-3.5 h-3.5 rounded-full shrink-0 ring-1 ring-white/50"
+            style={{ backgroundColor: activeColorPreset.color }}
+          />
+          <span className="max-w-[96px] truncate">{activeColorPreset.name}</span>
+          <svg
+            className={`w-3 h-3 text-white/70 transition-transform duration-150 ${colorMenuOpen ? 'rotate-180' : ''}`}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+
+        {colorMenuOpen &&
+          typeof document !== 'undefined' &&
+          createPortal(
+            <div
+              ref={colorMenuRef}
+              role="listbox"
+              data-testid="studio-color-dropdown-menu"
+              style={{
+                position: 'fixed',
+                top: menuPos.top,
+                left: menuPos.left,
+                width: menuPos.width,
+                zIndex: 9998,
+              }}
+              className="p-1.5 rounded-2xl bg-slate-900/95 border border-white/15 shadow-2xl backdrop-blur-xl space-y-0.5 max-h-72 overflow-y-auto"
+            >
+              {COLOR_PRESETS.map((p) => {
+                const isSelected = p.color.toLowerCase() === (options.materialColor || '').toLowerCase();
+                return (
+                  <button
+                    key={p.color}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    data-testid={`studio-color-option-${p.color.replace('#', '').toLowerCase()}`}
+                    onClick={() => {
+                      onColorChange(p.color);
+                      setColorMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-white/20 text-white font-bold'
+                        : 'text-white/80 hover:bg-white/10 hover:text-white font-medium'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-3.5 h-3.5 rounded-full shrink-0 ring-1 ring-white/40"
+                        style={{ backgroundColor: p.color }}
+                      />
+                      <span className="truncate">{p.name}</span>
+                    </span>
+                    {isSelected && <Check className="w-3.5 h-3.5 text-cyan-400 shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>,
+            document.body
+          )}
       </div>
     </div>
   );

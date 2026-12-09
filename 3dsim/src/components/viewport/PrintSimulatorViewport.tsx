@@ -227,10 +227,10 @@ export function PrintSimulatorViewport({
   const transformControlsRef = useRef<TransformControls | null>(null);
   const [activeGizmoMode, setActiveGizmoMode] = useState<'move' | 'rotate' | 'scale' | null>(null);
   const [is360ControlActive, setIs360ControlActive] = useState<boolean>(false);
-  const [active360Tool, setActive360Tool] = useState<'orbit' | 'move' | 'rotate'>('orbit');
+  const [active360Tool, setActive360Tool] = useState<'orbit' | 'move' | 'rotate' | 'scale'>('orbit');
   const is360ControlActiveRef = useRef<boolean>(false);
   is360ControlActiveRef.current = is360ControlActive;
-  const active360ToolRef = useRef<'orbit' | 'move' | 'rotate'>('orbit');
+  const active360ToolRef = useRef<'orbit' | 'move' | 'rotate' | 'scale'>('orbit');
   active360ToolRef.current = active360Tool;
 
   const onChangeTransformRef = useRef(onChangeTransform);
@@ -637,6 +637,19 @@ export function PrintSimulatorViewport({
         onChangeTransformRef.current({
           ...modelTransformRef.current,
           position: [clampedX, clampedY, clampedZ],
+        });
+      } else if (tool === 'scale') {
+        const s = modelRootGroupRef.current.scale;
+        const prev = modelTransformRef.current.scale || 1.0;
+        const dx = Math.abs(s.x - prev);
+        const dy = Math.abs(s.y - prev);
+        const dz = Math.abs(s.z - prev);
+        const dominant = dx >= dy && dx >= dz ? s.x : dy >= dz ? s.y : s.z;
+        const uniform = Number(Math.max(0.1, Math.min(5.0, dominant)).toFixed(2));
+        modelRootGroupRef.current.scale.set(uniform, uniform, uniform);
+        onChangeTransformRef.current({
+          ...modelTransformRef.current,
+          scale: uniform,
         });
       }
     });
@@ -1688,6 +1701,21 @@ export function PrintSimulatorViewport({
         tc.showZ = true;
         tc.attach(modelGroup);
       }
+    } else if (active360Tool === 'scale') {
+      if (controls) {
+        controls.enabled = false;
+        controls.enableRotate = false;
+        controls.enablePan = false;
+        controls.enableZoom = false;
+      }
+      if (tc && modelGroup) {
+        tc.setMode('scale');
+        tc.setSpace('local');
+        tc.showX = true;
+        tc.showY = true;
+        tc.showZ = true;
+        tc.attach(modelGroup);
+      }
     }
   }, [is360ControlActive, active360Tool, isPaintModeOpen]);
 
@@ -2355,10 +2383,10 @@ export function PrintSimulatorViewport({
           onChangeTransform={onChangeTransform}
           onResetTransform={onResetTransform}
           onAutoLayFlat={onAutoLayFlat}
-          activeGizmoMode={is360ControlActive ? (active360Tool === 'orbit' ? null : active360Tool) : activeGizmoMode}
+          activeGizmoMode={activeGizmoMode}
           onToggleGizmoMode={(mode) => {
             setActiveGizmoMode(mode);
-            if (mode === 'move' || mode === 'rotate') {
+            if (mode === 'move' || mode === 'rotate' || mode === 'scale') {
               setIsPaintModeOpen(false);
               setIs360ControlActive(true);
               setActive360Tool(mode);
@@ -3634,6 +3662,23 @@ export function PrintSimulatorViewport({
               title="Xoay hướng mẫu 3D (đã khóa xoay bàn)"
             >
               Xoay Mẫu
+            </button>
+
+            <button
+              type="button"
+              data-testid="tool-360-scale-btn"
+              onClick={() => {
+                setActive360Tool('scale');
+                setActiveGizmoMode('scale');
+              }}
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
+                active360Tool === 'scale'
+                  ? 'bg-emerald-500 text-slate-950 shadow-xs'
+                  : 'studio-pill-inactive hover:text-[var(--text-primary)]'
+              }`}
+              title="Phóng to / Thu nhỏ tỷ lệ đồng nhất (Scale)"
+            >
+              Tỉ Lệ
             </button>
 
             {active360Tool === 'move' && (
