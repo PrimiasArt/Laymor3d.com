@@ -52,14 +52,14 @@ const PROJECT_PHASES: ProjectPhase[] = [
   {
     id: 'phase-1',
     phaseNumber: 'Phase 01',
-    title: 'Chuẩn Hóa Nhận Diện Thương Hiệu LAYMOR & Giao Diện UI/UX Theo Guideline Khách Hàng',
-    subtitle: 'Triển khai đầy đủ Logo LAYMOR chính thức, Mega-Menu cây thư mục, 5 Banner dịch vụ, khối Về LAYMOR, AI Tools Showcase, Makers Club và Footer Halocom E-commerce',
-    timeline: 'Giai đoạn 1 • Đã cập nhật toàn bộ 8 trang Guideline UI/UX của khách',
-    progressPercent: 95,
+    title: 'Chuẩn Hóa Nhận Diện Thương Hiệu LAYMOR, Giao Diện Phẳng Hover-Reveal & Tối Ưu UI/UX AI Studio',
+    subtitle: 'Triển khai đầy đủ 8 trang Guideline UI/UX, Logo LAYMOR chính thức, UI phẳng không viền hiện khi hover, gom ô chọn màu nhựa dropdown, tooltip rê chuột và bộ điều khiển Scale 10%–500%',
+    timeline: 'Giai đoạn 1 • Đã hoàn tất 8 trang Guideline & Đợt tối ưu UI/UX 09/12/2026',
+    progressPercent: 98,
     status: 'active',
-    statusLabel: 'Đạt 95% (Đã áp dụng Guideline UI khách gửi)',
+    statusLabel: 'Đạt 98% (Đã hoàn tất UI phẳng, Dropdown màu, Tooltip & Scale mới)',
     businessValue:
-      'Đồng bộ hoàn toàn diện mạo thương hiệu LAYMOR (From layers to form), cây thư mục sản phẩm (Bambu Lab, Flashforge, Snapmaker, Creality, Elegoo), hệ sinh thái AI Studio / Makers Club và thông tin pháp nhân Showroom Thủ Đức.',
+      'Đồng bộ hoàn toàn diện mạo thương hiệu LAYMOR (From layers to form), tinh gọn bảng thông số AI Studio & 3DSim bằng ô chọn màu dropdown, giải thích thông số khi rê chuột (Portal Hover Tooltip) và phong cách nút phẳng hiện đại.',
     steps: [
       {
         code: 'Bước 1.1',
@@ -98,76 +98,76 @@ const PROJECT_PHASES: ProjectPhase[] = [
   {
     id: 'phase-2',
     phaseNumber: 'Phase 02',
-    title: 'Phát Triển Khung Không Gian 3D, Cắt Lớp 2D-SDF Web Worker & Vỏ Cây Tree Support 3D Lofted',
-    subtitle: 'Xây dựng bộ khung hiển thị 3D WebGL2 Volumetric Bead Shader, cắt lớp 2D-SDF đa luồng, Multi-Part/Multi-Plate và vỏ cây chống 3D Lofted Manifold mượt mà không lem màu',
-    timeline: 'Giai đoạn 2 • Đã hoàn tất 3D Lofted Tree Support, Căn đáy 0.000mm & Volumetric Shader',
-    progressPercent: 96,
+    title: 'Khung Không Gian 3D, Xoay Đồng Tâm, Di Chuyển 3 Trục, Tua Nhanh 1000x & Vỏ Cây Tree Support 3D Lofted',
+    subtitle: 'WebGL2 Volumetric Bead Shader, xoay đồng tâm quanh tâm hình học (0,0,0), di chuyển tự do X/Y/Z, tua 200x–1000x, sửa treo 18%, chống OOM và vỏ cây chống 3D Lofted Manifold',
+    timeline: 'Giai đoạn 2 • Đã hoàn tất Xoay đồng tâm 3D, Di chuyển 3 trục, Tua 1000x & Chống OOM (12/2026)',
+    progressPercent: 99,
     status: 'active',
-    statusLabel: 'Đạt 96% (Đã nâng cấp Vỏ 3D Lofted Tree Support & Căn đáy 0.000mm)',
+    statusLabel: 'Đạt 99% (Đã hoàn tất Xoay đồng tâm, Di chuyển 3 trục, Tua 1000x & Sửa OOM/18%)',
     businessValue:
-      'Đảm bảo nạp mượt mà tệp .3MF đa chi tiết/đa bàn in, hiển thị sợi nhựa khối 3D theo từng lớp, dựng vỏ cây Tree Support côn tròn liền khối chuẩn Bambu Studio Organic (5.8–10mm), phân tách đúng Interface role===6 không lem màu và bám khít bàn in 0.000mm sau mọi phép xoay.',
+      'Đảm bảo nạp mượt mà tệp .3MF/.STL nặng (>1M tam giác) không tràn RAM OOM, không treo Tree Support 18%, xoay đồng tâm và di chuyển tự do 3 trục X/Y/Z, tua nhanh tới 1000x và bám khít bàn in 0.000mm.',
     steps: [
       {
         code: 'Bước 2.1',
-        title: 'Khung quan sát 3D đa chi tiết / đa khay in (Multi-Part & Multi-Plate) & Đồng bộ /studio ↔ /3dsim',
+        title: 'Khung quan sát 3D đa chi tiết / đa khay in (Multi-Part & Multi-Plate), Chống OOM & Đồng bộ /studio ↔ /3dsim',
         description:
-          'Hỗ trợ xoay 360°, đọc tệp .3MF nhiều chi tiết và nhiều khay in (Multi-Plate), tự động tách cụm chi tiết (Per-Part Isolation) và chuyển tiếp trực tiếp mô hình kèm thông số giữa 3D Studio và Buồng giả lập.',
+          'Hỗ trợ đọc tệp .3MF/.STL/.GCode dung lượng lớn với trình đọc streaming chống tràn RAM (giới hạn 8 luồng WASM pthreads), tách cụm chi tiết Multi-Plate và đồng bộ hai chiều giữa AI Studio và Buồng giả lập.',
         status: 'completed',
-        deliverable: 'Khung 3D Multi-Part/Multi-Plate & Cầu nối (/studio ↔ /3dsim)',
+        deliverable: 'Khung 3D Chống OOM, Multi-Plate & Cầu nối (/studio ↔ /3dsim)',
       },
       {
         code: 'Bước 2.2',
-        title: 'Bộ cắt lớp 2D-SDF Web Worker, Cắt sợi O(S) Zero-Drop & WebGL2 Volumetric Bead Shader',
+        title: 'Bộ cắt lớp 2D-SDF Web Worker, Volumetric Bead Shader & Tốc độ tua mô phỏng 1x – 1000x',
         description:
-          'Cắt lớp đa luồng bằng trường khoảng cách có dấu 2D-SDF kết hợp O(S) Zero-Drop và tái tạo sợi nhựa khối 3D (Volumetric Bead Shader) với đầy đủ tường trong/ngoài, ruột in (Gyroid, Honeycomb, Grid...) và cầu nối theo từng lớp.',
+          'Cắt lớp đa luồng 2D-SDF kết hợp O(S) Zero-Drop, tái tạo sợi nhựa khối 3D theo từng lớp và mở rộng dải tốc độ tua mô phỏng lên tới 200x, 500x, 1000x mượt mà nhờ giới hạn bước thời gian an toàn.',
         status: 'completed',
-        deliverable: '2D-SDF Web Worker Slicer & Volumetric Bead Shader',
+        deliverable: '2D-SDF Slicer, Volumetric Shader & Tua nhanh 1000x',
       },
       {
         code: 'Bước 2.3',
-        title: 'Điều chỉnh tinh gọn bố cục vùng điều khiển 3D & Đồng bộ tọa độ đáy bàn in (0.000mm)',
+        title: 'Xoay đồng tâm 3D quanh tâm hình học, Di chuyển tự do 3 trục X/Y/Z & Tỷ lệ Scale 10%–500%',
         description:
-          'Đã đồng bộ công thức hạ đáy sau xoay 3D (Translate -> Rotate/Scale -> Ground = 0.000mm) giữa khung mẫu, lát cắt và cây chống; tiếp tục tinh chỉnh chi tiết trải nghiệm HUD theo phản hồi thực tế.',
-        status: 'in_progress',
-        deliverable: 'Giao diện buồng 3D & Căn đáy chuẩn 0.000mm',
+          'Chuẩn hóa tâm xoay về đúng tâm hình học (0,0,0), hỗ trợ kéo Gizmo 3 trục X/Y/Z hoặc Shift + kéo chuột, nhập trực tiếp % & mm cho Scale (10%–500%, 0 sai số làm tròn) và căn đáy bàn in 0.000mm.',
+        status: 'completed',
+        deliverable: 'Xoay đồng tâm, Di chuyển 3 trục & Scale 10%–500%',
       },
       {
         code: 'Bước 2.4',
-        title: 'Tree Support 3D Multi-Layer Contour Lofting, Phân loại Interface role===6 & Chống đâm xuyên',
+        title: 'Tree Support 3D Multi-Layer Contour Lofting, Sửa dứt điểm treo 18% & Phân loại Interface role===6',
         description:
-          'Nối lưới đa tầng 24 đỉnh kết hợp làm mượt 3-pass Vertical Laplacian tạo vỏ thân cây 3D liền khối chuẩn Bambu Organic (gốc 5.8–10mm, auto brim), tách chuẩn xác đệm tiếp xúc role===6 không lem màu dọc thân nghiêng và chống đâm xuyên mẫu 100%.',
+          'Nối lưới vỏ cây 3D liền khối chuẩn Bambu Organic (gốc 5.8–10mm), tách chuẩn xác đệm tiếp xúc role===6 không lem màu và xử lý triệt để lỗi treo thanh tiến trình ở 18% trên các mô hình phức tạp.',
         status: 'completed',
-        deliverable: 'Vỏ Cây 3D Lofted Manifold & Interface Chuẩn Orca C++',
+        deliverable: 'Vỏ Cây 3D Lofted Manifold ổn định 100% không treo',
       },
     ],
   },
   {
     id: 'phase-3',
     phaseNumber: 'Phase 03',
-    title: 'Bộ Dữ Liệu Chuẩn Bambu Studio, Cloud Slicer Worker (Fly.io Singapore) & AI Tự Học',
-    subtitle: 'Đã triển khai trực tiếp Headless OrcaSlicer v2.2.0 + PrusaSlicer C++ CLI trên Fly.io (laymor3d-slicer-worker.fly.dev), tùy chọn xuất .3MF kèm Support và AI RAG 12D',
-    timeline: 'Giai đoạn 3 • Đã vận hành Cloud Slicer trên Fly.io Singapore, Xuất .3MF & AI RAG 12D',
-    progressPercent: 90,
+    title: 'Xuất .3MF Bambu Studio v2 Lưới Kín 2-Manifold, Khớp Định Lượng Nhựa/Giờ In, Cloud Slicer & AI Tự Học',
+    subtitle: 'Xuất tệp .3MF hàn đỉnh 2-manifold (0 cạnh hở, <60k tam giác) cắt lớp trực tiếp trên Bambu Studio không lỗi, khớp khối lượng nhựa g/m & thời gian in X1C/P1S, kèm Cloud OrcaSlicer Fly.io',
+    timeline: 'Giai đoạn 3 • Đã chuẩn hóa .3MF 2-Manifold & Khớp định lượng Bambu Studio (12/2026)',
+    progressPercent: 97,
     status: 'active',
-    statusLabel: 'Đạt 90% (Đã chạy Cloud Slicer Fly.io + Xuất Support + AI RAG)',
+    statusLabel: 'Đạt 97% (Chuẩn hóa .3MF v2 2-Manifold & Khớp gram nhựa Bambu Lab)',
     businessValue:
-      'Mọi tệp .3MF/.STL tải lên đều được cắt thực tế bằng nhân C++ OrcaSlicer v2.2.0 trên Fly.io Singapore (Scale-to-Zero) với cấu hình gốc Bambu Lab P1S, giữ nguyên 100% Tree Support gốc và lượng hóa hình học 12 chiều để AI tự học.',
+      'Tệp .3MF xuất từ Web (kèm hoặc tách Tree Support) đạt cấu trúc lưới kín 2-manifold chuẩn Bambu Studio v2, nạp vào máy cắt lớp in ngay không còn báo lỗi xung đột đường chạy dao hay lệch số gram nhựa.',
     steps: [
       {
         code: 'Bước 3.1',
-        title: 'Hoàn thiện bộ thông số điều chỉnh bản in & thể hiện tức thì trên mẫu 3D giả lập',
+        title: 'Hoàn thiện bộ thông số chuẩn Bambu Studio kèm Hover Tooltip & Dropdown màu nhựa tinh gọn',
         description:
-          'Bổ sung đầy đủ các nhóm thông số theo chuẩn Bambu Studio (độ dày lớp, bề rộng nét, vòng tường, mối nối, là phẳng mặt đỉnh, tạo nhám bề mặt, kiểu cây chống, vành bám bàn, đế lót, tốc độ, nhiệt độ buồng, lưu lượng) và hiển thị hiệu ứng ngay trên mô hình 3D.',
+          'Đồng bộ đầy đủ nhóm thông số Bambu Lab X1C/P1S, gom chọn màu nhựa vào 1 ô dropdown và chuyển toàn bộ mô tả kỹ thuật sang tooltip khi rê chuột giúp giao diện sạch thoáng.',
         status: 'completed',
-        deliverable: 'Bộ thông số & Hiển thị 3D thời gian thực',
+        deliverable: 'Bộ thông số Bambu Studio & Hover Tooltip UI',
       },
       {
         code: 'Bước 3.2',
-        title: 'Vận hành Cloud Slicer Worker (Fly.io Singapore) chạy OrcaSlicer v2.2.0 C++ & Xuất .3MF Tùy chọn Support',
+        title: 'Xuất tệp .3MF Lưới Kín 2-Manifold Multi-Part & Vận hành Cloud Slicer Worker (Fly.io Singapore)',
         description:
-          'Đã triển khai Docker Headless OrcaSlicer v2.2.0 + PrusaSlicer C++ CLI tại laymor3d-slicer-worker.fly.dev (nạp đầy đủ cấu hình phẳng Bambu Lab P1S 0.4mm), kết nối trực tiếp với laymor3dcom.vercel.app và cho phép tùy chọn xuất .3MF/.STL kèm hoặc tách rời khối Tree Support.',
+          'Hàn đỉnh lưới .3MF (0.0005mm), trục Z-up det=+1, đóng gói Multi-Part <components> cho Tree Support kín nước (<60k tam giác, 0 cạnh hở, 0 lớp rỗng) kết hợp Headless OrcaSlicer v2.2.0 C++ trên Fly.io.',
         status: 'completed',
-        deliverable: 'Fly.io Cloud Slicer (Orca v2.2.0 C++) & Xuất .3MF Tùy chọn Support',
+        deliverable: 'Xuất .3MF v2 2-Manifold & Fly.io Cloud Slicer',
       },
       {
         code: 'Bước 3.3',
@@ -179,11 +179,11 @@ const PROJECT_PHASES: ProjectPhase[] = [
       },
       {
         code: 'Bước 3.4',
-        title: 'Đồng bộ hóa sai số giữa tính toán phần mềm và thực nghiệm đa dòng máy',
+        title: 'Khớp chuẩn khối lượng nhựa (Model/Support g & m) và thời gian in động học với Bambu Studio',
         description:
-          'Đã tích hợp thể tích lưới thực tế (Signed Tetrahedron Volume) thay cho hộp bao thô; tiếp tục hiệu chuẩn hệ số gia tốc đầu in và hao hụt xả nhựa trên các dòng vật liệu kỹ thuật.',
-        status: 'in_progress',
-        deliverable: 'Bảng hiệu chuẩn độ chính xác dữ liệu',
+          'Đã đồng bộ hồ sơ 0.20mm Standard @BBL X1C + Bambu PLA Basic (1.26 g/cm³, 2 vòng tường, 5 lớp nóc), tách chuẩn gram Model/Support theo G-code E và ước lượng thời gian in động học sát thực tế.',
+        status: 'completed',
+        deliverable: 'Chuẩn định lượng nhựa (g/m) & Thời gian in Bambu Lab',
       },
     ],
   },
@@ -329,29 +329,29 @@ const PROJECT_PHASES: ProjectPhase[] = [
     id: 'phase-7',
     phaseNumber: 'Phase 07',
     title: 'Thử Nghiệm Vận Hành Thực Tế Tại Xưởng (Pilot & Stress-Test)',
-    subtitle: 'Kiểm thử đồng bộ phần mềm với dàn máy in thực tế, đo lường hao hụt và tối ưu hóa chịu tải',
-    timeline: 'Giai đoạn 7 • Kế hoạch trung hạn',
-    progressPercent: 0,
-    status: 'upcoming',
-    statusLabel: 'Chưa bắt đầu (0%)',
+    subtitle: 'Đã hoàn tất Stress-Test OOM trên mô hình >1M tam giác và đối chiếu thực tế tệp .3MF xuất từ Web qua Bambu Studio',
+    timeline: 'Giai đoạn 7 • Đang triển khai Stress-Test & Pilot cắt lớp thực tế (12/2026)',
+    progressPercent: 45,
+    status: 'active',
+    statusLabel: 'Đạt 45% (Đã hoàn tất Stress-Test OOM & Đối chiếu in Bambu Studio)',
     businessValue:
-      'Đảm bảo toàn bộ tính năng sau khi hoàn thiện hoạt động ổn định trong môi trường sản xuất thực tế trước khi mở rộng.',
+      'Đảm bảo tệp .3MF xuất từ Web chịu tải tốt với mô hình phức tạp hàng triệu đa giác, nạp thẳng vào Bambu Studio tại xưởng không lỗi lưới và khớp sát khối lượng vật tư thực tế.',
     steps: [
       {
         code: 'Bước 7.1',
-        title: 'Chạy thử nghiệm thực tế (Pilot Run) với chuỗi đơn hàng mẫu',
+        title: 'Chạy thử nghiệm thực tế (Pilot Run) xuất .3MF sang máy cắt lớp Bambu Studio & chuỗi đơn hàng mẫu',
         description:
-          'Vận hành khép kín từ lúc khách đặt đơn trên web, nhân viên nhận lệnh đến khi ra thành phẩm tại xưởng để rà soát lỗi quy trình.',
-        status: 'upcoming',
-        deliverable: 'Báo cáo nghiệm thu vận hành Pilot',
+          'Đã kiểm thử xuất .3MF kèm Tree Support trên các mẫu phức tạp (như Skarr - Tiny Terror) đưa trực tiếp vào Bambu Studio cắt lớp thành công 100%, khớp khối lượng nhựa (~247g); đang tiếp tục vận hành chuỗi đơn mẫu tại xưởng.',
+        status: 'in_progress',
+        deliverable: 'Báo cáo nghiệm thu vận hành Pilot & Đối chiếu Bambu Studio',
       },
       {
         code: 'Bước 7.2',
-        title: 'Kiểm thử chịu tải hệ thống (Load & Stress Testing)',
+        title: 'Kiểm thử chịu tải bộ nhớ & hiệu năng cắt lớp (OOM & Heavy Mesh Stress Testing)',
         description:
-          'Đánh giá độ ổn định của hệ thống khi có lượng lớn người dùng truy cập, tải tệp 3D và chạy giả lập cùng lúc.',
-        status: 'upcoming',
-        deliverable: 'Chứng nhận hiệu năng & chịu tải',
+          'Đã hoàn tất kiểm thử chịu tải với tệp 3D dung lượng lớn: tối ưu giới hạn 8 WASM pthreads, streaming G-code parser chống tràn RAM (OOM) và xử lý triệt để lỗi treo Tree Support ở 18%.',
+        status: 'completed',
+        deliverable: 'Chứng nhận chịu tải mẫu nặng & Chống tràn bộ nhớ OOM',
       },
       {
         code: 'Bước 7.3',
@@ -421,37 +421,37 @@ const PROJECT_PHASES: ProjectPhase[] = [
 
 const CURRENT_FOCUS_AREAS = [
   {
-    title: '1. Đã Triển Khai Toàn Bộ 8 Trang Guideline UI/UX & Logo LAYMOR Chính Thức',
-    status: 'Đạt 95% (Hoàn tất UI mới)',
-    desc: 'Đã tích hợp bộ Logo LAYMOR đính kèm, thanh điều hướng 5 mục (HOME, SHOP, AI STUDIO, MAKERS CLUB, ABOUT) kèm Mega-Menu cây thư mục, 5 Banner dịch vụ, khối Về LAYMOR, giao diện 2 AI Tool, Makers Club và Footer Công ty TNHH Halocom E-commerce.',
+    title: '1. Chuẩn Hóa UI/UX LAYMOR, UI Phẳng Hover-Reveal, Dropdown Màu Nhựa & Hover Tooltip',
+    status: 'Đạt 98% (Đã cập nhật 09/12)',
+    desc: 'Đã hoàn tất 8 trang Guideline UI/UX, phong cách nút phẳng không viền hiện khi hover, gom chọn màu nhựa thành 1 ô dropdown, chuyển mô tả thông số sang Portal Hover Tooltip và nâng cấp mục Scale 10%–500% không trôi sai số.',
     icon: Palette,
     badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   },
   {
-    title: '2. Vỏ Cây Tree Support 3D Lofted Manifold, Phân Loại Interface role===6 & Căn Đáy 0.000mm',
-    status: 'Đạt 92% – 96%',
-    desc: 'Đã nâng cấp vỏ thân cây chống 3D liền khối mượt mà (3-pass Laplacian Lofting, gốc Bambu Organic 5.8–10mm), triệt tiêu lỗi lem màu tím Interface trên thân nghiêng, căn đáy chính xác 0.000mm sau xoay 3D, kết hợp Cloud OrcaSlicer C++ trên Fly.io.',
+    title: '2. Xoay Đồng Tâm 3D, Di Chuyển 3 Trục, Tua 1000x, Sửa Treo 18% & Chống OOM Mẫu Nặng',
+    status: 'Đạt 99% (Ổn định mẫu >1M tris)',
+    desc: 'Đã chuẩn hóa tâm xoay về đúng tâm hình học (0,0,0), di chuyển tự do X/Y/Z, tua nhanh 200x/500x/1000x, giới hạn 8 WASM pthreads + streaming parser chống tràn RAM OOM và sửa dứt điểm lỗi treo Tree Support 18%.',
+    icon: Cpu,
+    badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  },
+  {
+    title: '3. Xuất .3MF v2 Lưới Kín 2-Manifold & Khớp Tuyệt Đối Định Lượng Nhựa / Giờ In Bambu Studio',
+    status: 'Đạt 97% (Khớp Bambu Studio)',
+    desc: 'Tệp .3MF xuất kèm Tree Support đạt chuẩn 2-manifold (0 cạnh hở, <60k tam giác, Multi-Part <components>), nạp thẳng vào Bambu Studio cắt lớp không lỗi và khớp sát gram nhựa (Model/Support) với 0.20mm Standard @BBL X1C.',
     icon: Database,
     badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   },
   {
-    title: '3. Đối Chiếu Song Song Đa Cấu Hình (2–4 Phiên), Khóa Chuẩn QC & Xuất Biên Bản .JSON',
-    status: 'Đạt 88% (Hoàn tất Ma trận QC)',
-    desc: 'Đã hoàn thiện tính năng chọn 2–4 phiên chạy lịch sử để đặt song song trên bảng đối chiếu, tự động tô sáng thông số lệch (Churn), khóa mốc chuẩn (Khóa QC), khôi phục cấu hình 1 chạm và tải xuống tệp Biên bản nghiệm thu QC (.JSON).',
+    title: '4. Đối Chiếu Đa Cấu Hình (2–4 Phiên), Khóa QC .JSON & Cô Lập Phiên HMAC SSO + scrypt',
+    status: 'Đạt 88% (Bảo mật & QC)',
+    desc: 'So sánh song song 2–4 phiên chạy lịch sử, tô sáng thông số lệch (Churn), xuất biên bản QC (.JSON), đồng thời cô lập hoàn toàn phiên làm việc bằng cookie HMAC-SHA256 và băm mật khẩu scrypt trên Neon Postgres.',
     icon: GitCompare,
     badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   },
   {
-    title: '4. Cô Lập Phiên Đa Người Dùng HMAC SSO, Băm Mật Khẩu scrypt & Quản Trị Tri Thức',
-    status: 'Đạt 88% (Bảo mật đa phiên)',
-    desc: 'Đã cô lập hoàn toàn phiên làm việc theo từng request bằng cookie ký HMAC-SHA256, mã hóa mật khẩu scrypt, khóa quyền quản trị chặt chẽ, cô lập ví điện tử theo userId và lưu trữ bền vững trên bảng laymor_users_store của Neon Postgres.',
-    icon: Users,
-    badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-  },
-  {
-    title: '5. Cổng Webhook Ngân Hàng VietQR 24/7 & Khấu Trừ Tồn Kho Thực Tế Trên Neon Postgres',
-    status: 'Đạt 78% (Đã chạy Luồng Thực)',
-    desc: 'Đã tích hợp /api/payment/webhook đối soát tự động SePay / Casso / PayOS kèm polling 4 giây trên TopUpModal, đồng bộ kho Shop Catalog & Đơn hàng lên Neon Postgres, tự động trừ tồn kho khi đặt hàng và hoàn tồn kho + hoàn ví khi hủy đơn.',
+    title: '5. Cổng Webhook VietQR 24/7, Kho Vật Tư Neon Postgres & Pilot Thực Tế Tại Xưởng',
+    status: 'Phase 06: 78% • Phase 07: 45%',
+    desc: 'Đã vận hành đối soát nạp ví tự động SePay/Casso/PayOS, khấu trừ/hoàn tồn kho thực tế trên Neon Postgres và khởi động Pilot đối chiếu các mẫu phức tạp xuất từ Web sang dàn máy in Bambu Lab.',
     icon: Wrench,
     badgeColor: 'bg-cyan-50 text-cyan-800 border-cyan-200',
   },
@@ -459,27 +459,27 @@ const CURRENT_FOCUS_AREAS = [
 
 const BUSINESS_MODULES = [
   {
-    name: 'Giao Diện Thương Hiệu LAYMOR & Cây Thư Mục Mega-Menu (UI/UX)',
-    role: 'Đã áp dụng đầy đủ 8 trang PDF yêu cầu UI của khách: Logo LAYMOR, 5 Banner dịch vụ, Mega-Menu chọn hãng, Về LAYMOR, Makers Club & Footer Halocom',
-    progress: 95,
-    status: 'Đã áp dụng UI khách gửi',
+    name: 'Giao Diện Thương Hiệu LAYMOR, UI Phẳng, Dropdown Màu & Hover Tooltip',
+    role: 'Đã hoàn tất 8 trang Guideline UI/UX, UI nút phẳng hover-reveal, gom chọn màu nhựa thành 1 ô dropdown và chuyển giải thích thông số sang rê chuột (Portal Tooltip)',
+    progress: 98,
+    status: 'Đã cập nhật 09/12',
     statusStyle: 'bg-emerald-50 text-emerald-800 border-emerald-200',
     href: '/',
     icon: Palette,
   },
   {
-    name: 'Không Gian 3D Studio & Vỏ Cây 3D Lofted Support (/studio)',
-    role: 'Đồng bộ hai chiều với /3dsim, vỏ cây Tree Support 3D Lofted liền khối chuẩn Bambu Organic, thể tích thực Signed Tetrahedron & đặc trưng 12D',
-    progress: 90,
+    name: 'Không Gian AI Studio, Scale 10%–500% Không Trôi Sai Số & Lofted Support (/studio)',
+    role: 'Đồng bộ hai chiều với /3dsim, Scale 10%–500% đồng bộ 2 chiều (% ↔ X/Y/Z mm, 0 sai số làm tròn), dropdown màu nhựa, hover tooltip & đặc trưng 12D',
+    progress: 96,
     status: 'Hoạt động ổn định',
     statusStyle: 'bg-emerald-50 text-emerald-800 border-emerald-200',
     href: '/studio',
     icon: Sparkles,
   },
   {
-    name: 'Buồng Giả Lập 2D-SDF, Lofted Tree Support 3D & Cloud OrcaSlicer (/3dsim)',
-    role: 'Vỏ cây 3D Lofted không lem màu Interface role===6, căn đáy 0.000mm sau xoay, Multi-Part/Multi-Plate, xuất .3MF kèm/tách Support & AI RAG 12D',
-    progress: 95,
+    name: 'Buồng Giả Lập 3DSim, Xuất .3MF 2-Manifold, Xoay Đồng Tâm & Chống OOM (/3dsim)',
+    role: 'Xoay đồng tâm 3D, di chuyển tự do X/Y/Z, tua 200x–1000x, chống OOM & treo 18%, xuất .3MF v2 2-manifold khớp chuẩn gram nhựa & giờ in Bambu Studio X1C/P1S',
+    progress: 98,
     status: 'Hoạt động ổn định',
     statusStyle: 'bg-emerald-50 text-emerald-800 border-emerald-200',
     href: '/3dsim',
@@ -515,10 +515,10 @@ const BUSINESS_MODULES = [
     icon: ShoppingBag,
   },
   {
-    name: 'Điều Phối Xưởng Sản Xuất Pilot & Giao Vận Toàn Quốc',
-    role: 'Pipeline gán máy in Bambu Lab đã đồng bộ Neon Postgres; bước kế tiếp là Pilot thực nghiệm tại xưởng và kết nối API đơn vị vận chuyển GHN/Viettel Post',
-    progress: 35,
-    status: 'Lộ trình kế tiếp',
+    name: 'Pilot Cắt Lớp Thực Tế Tại Xưởng (Phase 07) & Giao Vận Toàn Quốc',
+    role: 'Đã hoàn tất Stress-Test mẫu >1M tam giác và đối chiếu tệp .3MF trên Bambu Studio thực tế; bước kế tiếp là hoàn thiện SOP xưởng & kết nối API GHN/Viettel Post',
+    progress: 45,
+    status: 'Đang chạy Pilot',
     statusStyle: 'bg-amber-50 text-amber-800 border-amber-200',
     href: '/admin',
     icon: Building2,
@@ -541,7 +541,7 @@ export default function InvestorOverviewPage() {
           <div className="max-w-3xl space-y-4">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold tracking-wide uppercase">
               <CalendarClock className="w-4 h-4 text-amber-600" />
-              <span>Báo Cáo Tiến Độ Dự Án • Giai Đoạn Thử Nghiệm &amp; Hoàn Thiện (Beta)</span>
+              <span>Báo Cáo Tiến Độ Dự Án • Cập Nhật 14/12/2026 (Beta v2.8)</span>
             </div>
 
             <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-slate-900 leading-tight">
@@ -552,12 +552,12 @@ export default function InvestorOverviewPage() {
             </h1>
 
             <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-              Dự án hiện đang ở <strong>Giai đoạn Thử nghiệm Hoàn thiện (Beta v2.7 ~74% toàn lộ trình 8 Phase)</strong>. Đợt nâng cấp v2.7.0 đã hoàn tất{' '}
-              <strong>vỏ cây Tree Support 3D Lofted Manifold liền khối mượt mà chuẩn Bambu Studio Organic (5.8–10mm), phân loại chính xác Interface role===6 không lem màu và căn đáy 0.000mm sau xoay</strong>,{' '}
-              <strong>ma trận đối chiếu song song 2–4 cấu hình lịch sử kèm Khóa QC &amp; xuất biên bản .JSON</strong>,{' '}
-              <strong>cô lập phiên đa người dùng HMAC SSO + băm mật khẩu scrypt trên Neon Postgres</strong>, cùng{' '}
-              <strong>cổng đối soát ngân hàng tự động VietQR Webhook (SePay/Casso/PayOS) và khấu trừ/hoàn tồn kho vật tư trực tiếp khi đặt hoặc hủy đơn</strong>. Trọng tâm kế tiếp là{' '}
-              <strong>thử nghiệm vận hành Pilot tại xưởng (Phase 07)</strong> và kết nối tự động đơn vị giao vận toàn quốc (Phase 08).
+              Dự án hiện đang ở <strong>Giai đoạn Thử nghiệm Hoàn thiện &amp; Pilot Thực Tế (Beta v2.8 ~81% toàn lộ trình 8 Phase)</strong>. Đợt nâng cấp tháng 12/2026 (v2.8.0) đã hoàn tất{' '}
+              <strong>xuất tệp .3MF Bambu Studio v2 lưới kín 2-manifold (0 cạnh hở, &lt;60k tam giác) khớp chuẩn khối lượng nhựa (g/m) &amp; thời gian in thực tế với Bambu Lab X1C/P1S</strong>,{' '}
+              <strong>triệt tiêu hoàn toàn lỗi tràn bộ nhớ OOM &amp; lỗi treo Tree Support 18% trên mô hình &gt;1 triệu tam giác</strong>,{' '}
+              <strong>bổ sung xoay đồng tâm 3D quanh tâm hình học, di chuyển tự do 3 trục X/Y/Z, tua nhanh 200x–1000x</strong>, cùng{' '}
+              <strong>đợt tinh gọn UI/UX mới nhất (nút phẳng hover-reveal, gom chọn màu nhựa thành 1 ô dropdown, giải thích thông số khi rê chuột và nâng cấp Scale 10%–500% không trôi sai số)</strong>. Hệ thống đang tiếp tục{' '}
+              <strong>vận hành Pilot tại xưởng (Phase 07 đạt 45%)</strong> hướng tới kết nối giao vận toàn quốc (Phase 08).
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -589,15 +589,15 @@ export default function InvestorOverviewPage() {
           {/* Executive KPI Summary Grid */}
           <div className="grid grid-cols-2 gap-3 sm:gap-4 shrink-0 lg:w-[370px]">
             <div className="p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200/80 text-center">
-              <div className="text-2xl sm:text-3xl font-extrabold text-emerald-700">~74%</div>
+              <div className="text-2xl sm:text-3xl font-extrabold text-emerald-700">~81%</div>
               <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-900/70 mt-1">
                 Tiến Độ Toàn Lộ Trình
               </div>
             </div>
             <div className="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/80 text-center">
-              <div className="text-2xl sm:text-3xl font-extrabold text-slate-900">6 / 8</div>
+              <div className="text-2xl sm:text-3xl font-extrabold text-slate-900">7 / 8</div>
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mt-1">
-                Phases Đã Vận Hành
+                Phases Đang Vận Hành
               </div>
             </div>
             <div className="p-4 rounded-2xl bg-cyan-50/80 border border-cyan-200/80 text-center">
@@ -607,7 +607,7 @@ export default function InvestorOverviewPage() {
               </div>
             </div>
             <div className="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/80 text-center">
-              <div className="text-2xl sm:text-3xl font-extrabold text-slate-800">Beta v2.7</div>
+              <div className="text-2xl sm:text-3xl font-extrabold text-slate-800">Beta v2.8</div>
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mt-1">
                 Trạng Thái Hiện Tại
               </div>
@@ -620,13 +620,13 @@ export default function InvestorOverviewPage() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs font-bold text-slate-700 mb-2">
             <span>TIẾN ĐỘ TỔNG THỂ TRÊN TOÀN BỘ 8 GIAI ĐOẠN PHÁT TRIỂN (PHASE 01 – PHASE 08)</span>
             <span className="text-emerald-700 font-mono">
-              Đạt ~74% • Đã hoàn tất Lofted Tree Support 3D, Đối chiếu QC 2–4 phiên, Cô lập phiên HMAC SSO, Kho Neon &amp; Webhook VietQR
+              Đạt ~81% • Đã chuẩn hóa .3MF 2-Manifold Bambu Studio, Chống OOM/Treo 18%, Xoay đồng tâm 3D, UI phẳng &amp; Pilot thực tế
             </span>
           </div>
           <div className="w-full h-3 rounded-full bg-slate-100 border border-slate-200/80 overflow-hidden p-0.5">
             <div
               className="h-full rounded-full bg-gradient-to-r from-cyan-600 via-sky-500 to-emerald-500 transition-all duration-500"
-              style={{ width: '74%' }}
+              style={{ width: '81%' }}
             />
           </div>
         </div>
@@ -852,8 +852,7 @@ export default function InvestorOverviewPage() {
             Bảng Tổng Hợp Mức Độ Hoàn Thiện Các Phân Hệ Hiện Tại
           </h2>
           <p className="text-xs sm:text-sm text-slate-600 mt-1">
-            Cập nhật mức độ hoàn thiện mới nhất sau khi nâng cấp bộ cắt sợi O(S), Voxel Tree Support, Đặc trưng hình
-            học 12D và cầu nối đồng bộ Cloud:
+            Cập nhật mức độ hoàn thiện mới nhất (Beta v2.8.0 - 14/12/2026) sau chuỗi nâng cấp xuất .3MF 2-manifold khớp Bambu Studio, chống OOM/treo 18%, điều khiển 3D đồng tâm và tinh gọn UI/UX:
           </p>
         </div>
 
@@ -946,10 +945,10 @@ export default function InvestorOverviewPage() {
               Lưu Ý Về Giai Đoạn Thử Nghiệm &amp; Bảo Mật Thông Tin Dự Án
             </h3>
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Website hiện đang trong <strong>Giai đoạn Thử nghiệm Hoàn thiện (Beta v2.7)</strong>. Toàn bộ lõi mô phỏng 3D Lofted
-              Tree Support, ma trận đối chiếu nghiệm thu QC đa phiên, hệ thống xác thực đa người dùng HMAC SSO + scrypt, kho vật
-              tư Neon Postgres và cổng Webhook đối soát ngân hàng VietQR đã sẵn sàng cho giai đoạn chạy thử nghiệm Pilot tại xưởng
-              (Phase 07). Mọi khóa kết nối cơ sở dữ liệu và API hệ thống được bảo mật nghiêm ngặt ở tầng máy chủ.
+              Website hiện đang trong <strong>Giai đoạn Thử nghiệm Hoàn thiện &amp; Pilot Thực Tế (Beta v2.8)</strong>. Toàn bộ lõi mô phỏng 3D Lofted
+              Tree Support, xuất tệp .3MF v2 lưới kín 2-manifold khớp chuẩn Bambu Studio, chống OOM trên mô hình lớn, ma trận đối chiếu QC đa phiên,
+              hệ thống xác thực đa người dùng HMAC SSO + scrypt, kho vật tư Neon Postgres và cổng Webhook đối soát ngân hàng VietQR đang vận hành
+              thử nghiệm Pilot tại xưởng (Phase 07). Mọi khóa kết nối cơ sở dữ liệu và API hệ thống được bảo mật nghiêm ngặt ở tầng máy chủ.
             </p>
           </div>
         </div>

@@ -4,7 +4,7 @@
 > *Mô hình kiến trúc: Clean Architecture 3 Lớp (UI - Feature Hook - Backend) theo Function Modules*  
 > *Hệ cơ sở dữ liệu: Neon Serverless PostgreSQL (Primary) + Supabase Cloud Fallback + Google Drive/Sheets Sync*  
 > *Đồng bộ tri thức: Neon/Supabase Defect Knowledge DB + GitHub Sync cho Obsidian Knowledge Vault*  
-> *Phiên bản: 2.7.0 • Cập nhật: 2026-11-30*
+> *Phiên bản: 2.8.0 • Cập nhật: 2026-12-14*
 
 ---
 
@@ -129,14 +129,14 @@ Dự án được chia tách thành **6 Function Modules cốt lõi** độc l�
 
 | Module | Phân Hệ / Tính Năng | 3 Lớp Đã Tách | Trạng Thái | Ghi Chú |
 | :--- | :--- | :---: | :---: | :--- |
-| **Studio** | Three.js WebGL 3D Viewer & Cầu nối `/studio ↔ /3dsim` | ✅ UI - Hook - BE | 🟢 Hoàn thành | Hỗ trợ Multi-Part/Multi-Plate, đồng bộ 2 chiều |
-| **Studio / 3dsim** | Bộ cắt lớp 2D-SDF Web Worker & Cắt sợi O(S) Zero-Drop | ✅ UI - Hook - BE | 🟢 Hoàn thành | Sợi nhựa khối 3D WebGL2 Volumetric Bead Shader |
-| **Studio / 3dsim** | Tree Support 3D Lofted Manifold & Phân tách Interface `role===6` | ✅ UI - Hook - BE | 🟢 Hoàn thành | Vỏ cây liền khối Laplacian 3D, gốc Bambu `5.8–10mm`, căn đáy `0.000mm`, chống lem màu tím |
+| **Studio** | Three.js WebGL 3D Viewer, Cầu nối `/studio ↔ /3dsim` & Tỷ lệ Scale `10%–500%` | ✅ UI - Hook - BE | 🟢 Hoàn thành | Hỗ trợ Multi-Part/Multi-Plate, đồng bộ 2 chiều, Scale 0 sai số làm tròn |
+| **Studio / 3dsim** | Bộ cắt lớp 2D-SDF Web Worker, Chống OOM & Tua nhanh `1x–1000x` | ✅ UI - Hook - BE | 🟢 Hoàn thành | Streaming parser chống tràn RAM, giới hạn 8 WASM pthreads, tua `200x/500x/1000x` |
+| **Studio / 3dsim** | Tree Support 3D Lofted Manifold, Sửa treo 18%, Xoay đồng tâm & Di chuyển 3 trục | ✅ UI - Hook - BE | 🟢 Hoàn thành | Xoay đồng tâm quanh tâm hình học `(0,0,0)`, di chuyển tự do `X/Y/Z`, chống lem Interface `role===6` |
 | **3dsim QC** | Đối chiếu song song đa phiên (2–4 cấu hình), Khóa QC & Xuất `.JSON` | ✅ UI - Hook - BE | 🟢 Hoàn thành | Tô sáng thông số lệch (Churn), áp lại cấu hình 1 chạm & tải biên bản QC Audit |
 | **Cloud Slicer** | Fly.io Headless OrcaSlicer v2.2.0 + PrusaSlicer C++ Worker | ✅ UI - Hook - BE | 🟢 Hoàn thành | Đã deploy tại `laymor3d-slicer-worker.fly.dev` (Singapore `sin`) |
-| **Studio / 3dsim** | Xuất `.3MF` / `.STL` Tùy chọn Kèm hoặc Tách Tree Support | ✅ UI - Hook - BE | 🟢 Hoàn thành | Đóng gói đầy đủ Bambu Studio Profile để in ngay |
+| **Studio / 3dsim** | Xuất `.3MF` v2 Lưới Kín 2-Manifold & Khớp Khối Lượng Nhựa / Giờ In Bambu Studio | ✅ UI - Hook - BE | 🟢 Hoàn thành | Hàn đỉnh `0` cạnh hở, `<60k` tris, Multi-Part `<components>`, khớp preset `0.20mm Standard @BBL X1C` |
 | **Studio / 3dsim** | Đặc trưng hình học 12D, Chuyên gia AI Copilot & Tự học RAG | ✅ UI - Hook - BE | 🟢 Hoàn thành | Tư vấn 6 nhóm thông số, Vision chẩn đoán ảnh lỗi |
-| **UI / Icons** | Hệ thống Icon Minimalist CAD/Architectural độc quyền | ✅ UI - Hook - BE | 🟢 Hoàn thành | Thay thế 100% icon mặc định trên 87+ tệp giao diện |
+| **UI / Icons** | UI Phẳng Hover-Reveal, Dropdown Màu Nhựa 1 Ô, Hover Tooltip & Icon Minimalist CAD | ✅ UI - Hook - BE | 🟢 Hoàn thành | Gom chọn màu vào 1 ô dropdown, giải thích thông số khi rê chuột (Portal Tooltip) |
 | **Admin / Auth** | Cô lập phiên đa người dùng HMAC SSO, Băm `scrypt` & Phân quyền vùng | ✅ UI - Hook - BE | 🟢 Hoàn thành | `resolveRequestActiveUser` độc lập từng request, lưu trữ Neon `laymor_users_store` |
 | **Crawler** | Quét dữ liệu 8+ nền tảng 3D | ✅ UI - Hook - BE | 🟢 Hoàn thành | MakerWorld, Printables, Thingiverse... |
 | **Crawler** | AI trích xuất Video YouTube in 3D | ✅ UI - Hook - BE | 🟢 Hoàn thành | Gemini phân tích và lập thẻ kỹ thuật |
@@ -162,9 +162,26 @@ Trang báo cáo tiến độ tương tác đặt tại:
 
 ---
 
-## 📌 8. Nhật Ký Cập Nhật Mới Nhất (Changelog v2.7.0 - 11/2026)
+## 📌 8. Nhật Ký Cập Nhật Mới Nhất (Changelog v2.8.0 - 12/2026)
 
-### 🚀 Bản Cập Nhật v2.7.0 (30/11/2026) — Nâng Cấp Lõi Tree Support Lofted 3D, Đối Chiếu QC, Bảo Mật Đa Phiên & Thanh Toán Thực Tế
+### 🚀 Bản Cập Nhật v2.8.0 (14/12/2026) — Chuẩn Hóa Xuất `.3MF` 2-Manifold & Định Lượng Bambu Studio, Chống OOM/Treo 18%, Điều Khiển 3D Đồng Tâm & Tối Ưu Giao Diện Phẳng
+1. **Tối Ưu Giao Diện AI Studio & 3DSim Theo Feedback Thực Tế (`0ff4d6d` - 09/12/2026)**:
+   - **Gom khu vực chọn màu nhựa thành 1 ô sổ danh sách (Dropdown)**: Thu gọn hàng chấm màu trên cả `/studio` (`ViewerToolbar.tsx`) và `/3dsim` (`FilamentColorDropdown.tsx` cho chế độ Cơ Bản & Chuyên Gia) thành một ô hiển thị chấm màu + tên màu tiếng Việt + mã HEX khi mở.
+   - **Chuyển mô tả giải thích thông số sang Rê Chuột (Portal Hover Tooltip)**: Thay thế các đoạn chữ giải thích hiển thị trực tiếp dưới thông số bằng `ParamHintTooltip` / `ParamTooltip` dùng React Portal không bị cắt khung cuộn.
+   - **Nâng cấp & sửa lỗi toàn diện mục Tỷ Lệ (Scale `10%–500%`)**: Sửa lỗi khóa bảng `Tỉ Lệ` khi bật `360°`, nâng `z-index` chống đè HUD, bổ sung ô nhập `%` trực tiếp, 3 ô nhập kích thước thực `X/Y/Z (mm)`, `Vừa Bàn` kiểm tra đủ 3 trục và lưu `baseDimensionsMm` triệt tiêu hoàn toàn sai số làm tròn tích lũy.
+2. **Điều Khiển 3D Xoay Đồng Tâm, Di Chuyển Tự Do 3 Trục, Tua Nhanh `1000x` & Giao Diện Phẳng Hover-Reveal (`e1ba964` - 07/12/2026)**:
+   - Đưa tâm hình học mô hình về đúng `(0, 0, 0)` trước khi xoay/phóng giúp **xoay đồng tâm chuẩn xác** trên cả 3 trục, bổ sung di chuyển tự do 3 trục `X/Y/Z` (kèm `Shift + kéo chuột`, `↑ +5mm / ↓ -5mm / Hạ Sàn`).
+   - Mở rộng tốc độ tua mô phỏng thêm các mức **`200x`, `500x`, `1000x`** và áp dụng phong cách **nút phẳng không viền (Flat Borderless Hover-Reveal)** chìm phẳng khi nghỉ, nổi khối khi rê chuột.
+3. **Chuẩn Hóa Xuất `.3MF` 2-Manifold Kín Nước & Khớp Tuyệt Đối Định Lượng Nhựa / Thời Gian In Với Bambu Studio (`c2c43be`, `aa9bae9` - 02/12/2026)**:
+   - Hàn kín đỉnh lưới `.3MF` (`0.0005 mm`), hệ trục Z-up thuận tay phải (`det = +1`), pháp tuyến hướng ra ngoài, đóng gói Multi-Part `<components>` kèm lưới `buildPrintableSupportExportGeometry` kín nước 2-manifold (`0` cạnh hở, `0` lớp rỗng, `<60k` tam giác), xử lý dứt điểm lỗi `Conflicts of gcode paths` & `empty layer` khi đưa sang máy cắt lớp Bambu Studio.
+   - Đồng bộ hồ sơ `bambu-standard` với chuẩn gốc `0.20mm Standard @BBL X1C` + `Bambu PLA Basic` (`wallLoops = 2`, `topShellLayers = 5`, `filament_density = 1.26 g/cm³`, `version: "02.00.00.50"`), tách chính xác khối lượng Model/Support theo G-code `E` và ước tính thời gian in động học.
+4. **Triệt Tiêu Lỗi Tràn Bộ Nhớ (Out of Memory) & Sửa Dứt Điểm Treo Tree Support 18% Trên Mẫu Nặng (`a8057d1`, `5dc4928` - 01–02/12/2026)**:
+   - Giới hạn tối đa 8 luồng `pthreads` cho nhân C++ WASM, thay thế bộ đọc G-code regex bằng trình phân tích dòng tuần tự không cấp phát chuỗi dư thừa và xuất lưới support theo cơ chế lazy, loại bỏ hoàn toàn lỗi sập trình duyệt OOM khi tải/xuất mẫu >1 triệu tam giác (`Skarr - Tiny Terror`).
+   - Khôi phục vòng đời Web Worker và ngăn sự kiện xóa vùng vẽ hủy ngang tiến trình cắt lớp đang chạy, giải quyết triệt để hiện tượng treo thanh tiến trình Tree Support ở mốc `18%`.
+
+---
+
+### 📋 Bản Cập Nhật Trước Đó (v2.7.0 - 30/11/2026) — Nâng Cấp Lõi Tree Support Lofted 3D, Đối Chiếu QC, Bảo Mật Đa Phiên & Thanh Toán Thực Tế
 1. **Lưới Vỏ Cây Tree Support 3D Liền Khối (Multi-Layer Contour Lofting) & Chuẩn Hóa Bambu Studio (`/3dsim` & `/studio`)**:
    - Thay thế hoàn toàn kiểu xếp chồng các vòng lát cắt phẳng rời rạc (stacked flat layer ribbons) bằng thuật toán **3D Contour Lofting** lấy mẫu đồng bộ 24 đỉnh góc tròn (`resampleClosedContourRing`), lọc bỏ tường đồng tâm bên trong chỉ giữ vỏ ngoài (outer bark), nối đồ thị phân nhánh cha-con đa tầng (`1-to-1`, `1-to-N`, `N-to-1`) và làm mượt **3-pass Vertical Laplacian Smoothing** tạo bề mặt thân cây côn tròn hữu cơ liền mạch.
    - Sửa triệt để lỗi lem màu hồng tím Support Interface (`#d946ef`) dọc thân cành nghiêng bằng cách phân loại trực tiếp theo mã vai trò gốc `ExtrusionRole` của nhân C++ OrcaSlicer (`role === 6` cho Support Interface, `role === 5` cho thân cây chống xanh lá).
