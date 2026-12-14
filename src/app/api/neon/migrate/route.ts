@@ -1,5 +1,6 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { isNeonConfigured, executeNeonQuery } from '@/backend/services/neon/neonClient';
+import { isStrictAdmin, resolveRequestUser } from '@/backend/services/auth/sessionGuard';
 
 const DDL_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS models_3d (
@@ -173,7 +174,17 @@ const DDL_STATEMENTS = [
   );`,
 ];
 
-export async function POST() {
+export async function POST(req: NextRequest) {
+  const { user } = await resolveRequestUser(req);
+  if (!user) {
+    return NextResponse.json({ success: false, error: 'Vui lòng đăng nhập Admin.' }, { status: 401 });
+  }
+  if (!isStrictAdmin(user)) {
+    return NextResponse.json(
+      { success: false, error: 'Chỉ Master Admin mới có quyền thực thi Database Migration.' },
+      { status: 403 }
+    );
+  }
   if (!isNeonConfigured()) {
     return NextResponse.json(
       {

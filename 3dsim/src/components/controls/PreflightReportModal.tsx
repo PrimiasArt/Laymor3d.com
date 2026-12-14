@@ -7,8 +7,6 @@ import {
   IconSliders,
   IconPlay,
   IconExport,
-  IconTerminal,
-  IconAngle,
 } from '@/components/icons/MinimalIcons';
 
 interface PreflightReportModalProps {
@@ -19,6 +17,8 @@ interface PreflightReportModalProps {
   onStartSimulation: () => void;
   profile?: ISimulationProfile;
   onOpenDefectKnowledgeModal?: () => void;
+  isInternalStaff?: boolean;
+  isKnowledgeTrainer?: boolean;
 }
 
 export function PreflightReportModal({
@@ -29,6 +29,8 @@ export function PreflightReportModal({
   onStartSimulation,
   profile,
   onOpenDefectKnowledgeModal,
+  isInternalStaff = false,
+  isKnowledgeTrainer = false,
 }: PreflightReportModalProps) {
   const [exportingVault, setExportingVault] = useState<boolean>(false);
   const [vaultMessage, setVaultMessage] = useState<string | null>(null);
@@ -148,7 +150,7 @@ export function PreflightReportModal({
             <h3 className="text-[11px] font-bold uppercase tracking-wider studio-text-secondary">
               Chi Tiết Các Cảnh Báo &amp; Khuyến Nghị Kỹ Thuật ({report.errors.length})
             </h3>
-            {onOpenDefectKnowledgeModal && (
+            {isKnowledgeTrainer && onOpenDefectKnowledgeModal && (
               <button
                 onClick={() => {
                   onClose();
@@ -192,9 +194,9 @@ export function PreflightReportModal({
                           ? 'Cảnh Báo'
                           : 'Lưu Ý'}
                       </span>
-                      {err.isLearnedFromCommunity && (
+                      {isKnowledgeTrainer && err.isLearnedFromCommunity && (
                         <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[9px] font-mono font-bold uppercase">
-                          Tri Thức DB • {err.contributor || 'Cộng đồng'}
+                          Tri Thức DB • {err.contributor || 'Nội bộ'}
                         </span>
                       )}
                       <h4 className="font-bold studio-text-primary text-xs">{err.title}</h4>
@@ -240,52 +242,34 @@ export function PreflightReportModal({
         {/* Footer Actions */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t studio-border">
           <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
-            <button
-              onClick={async () => {
-                setExportingVault(true);
-                setVaultMessage(null);
-                const res = await triggerAuditGeneration(undefined, profile);
-                setExportingVault(false);
-                if (res) {
-                  setVaultMessage(`Đã lưu Obsidian: ${res.markdown_path.split('\\').pop()}`);
-                } else {
-                  setVaultMessage('Chưa kết nối Backend FastAPI (Cổng 8000)');
-                }
-              }}
-              disabled={exportingVault}
-              className="px-3 py-1.5 rounded-xl studio-gold-badge hover:opacity-90 text-[11px] font-semibold transition-all cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
-              title="Xuất Báo Cáo Kiểm Định sang Obsidian Vault (.md & .json)"
-            >
-              <IconExport size={12} />
-              <span>{exportingVault ? 'Đang đồng bộ...' : 'Xuất Obsidian Audit'}</span>
-            </button>
+            {isInternalStaff && (
+              <>
+                <button
+                  onClick={async () => {
+                    setExportingVault(true);
+                    setVaultMessage(null);
+                    const res = await triggerAuditGeneration(undefined, profile);
+                    setExportingVault(false);
+                    if (res) {
+                      setVaultMessage(`Đã lưu Audit: ${res.session_id}`);
+                    } else {
+                      setVaultMessage('Không thể lưu biên bản Audit lúc này.');
+                    }
+                  }}
+                  disabled={exportingVault}
+                  className="px-3 py-1.5 rounded-xl studio-gold-badge hover:opacity-90 text-[11px] font-semibold transition-all cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                  title="Xuất Báo Cáo Kiểm Định Nội Bộ"
+                >
+                  <IconExport size={12} />
+                  <span>{exportingVault ? 'Đang đồng bộ...' : 'Xuất Biên Bản Audit'}</span>
+                </button>
 
-            <a
-              href="http://127.0.0.1:8000/api/v1/nhat-ky"
-              target="_blank"
-              rel="noreferrer"
-              className="px-2.5 py-1.5 rounded-xl studio-card hover:bg-[var(--bg-hover)] studio-text-secondary hover:studio-text-primary text-[11px] font-medium transition-all flex items-center gap-1.5"
-              title="Xem nhật ký JSON tinh gọn đã khóa (nhat_ky_in.json)"
-            >
-              <IconTerminal size={12} className="studio-text-gold" />
-              <span>JSON Nhật Ký</span>
-            </a>
-
-            <a
-              href="http://127.0.0.1:8000/api/v1/nhat-ky/markdown"
-              target="_blank"
-              rel="noreferrer"
-              className="px-2.5 py-1.5 rounded-xl studio-card hover:bg-[var(--bg-hover)] studio-text-secondary hover:studio-text-primary text-[11px] font-medium transition-all flex items-center gap-1.5"
-              title="Xem nhật ký Markdown tinh gọn đã khóa (nhat_ky_in.md)"
-            >
-              <IconAngle size={12} className="studio-text-gold" />
-              <span>MD Nhật Ký</span>
-            </a>
-
-            {vaultMessage && (
-              <span className="text-[10px] font-mono studio-text-gold animate-in fade-in truncate max-w-[220px]">
-                {vaultMessage}
-              </span>
+                {vaultMessage && (
+                  <span className="text-[10px] font-mono studio-text-gold animate-in fade-in truncate max-w-[220px]">
+                    {vaultMessage}
+                  </span>
+                )}
+              </>
             )}
           </div>
 

@@ -6,7 +6,11 @@ import {
 import { auditLogRepository } from '@/backend/repositories/AuditLogRepository';
 import { supabaseCloudService } from '@/backend/db/supabaseClient';
 import { isNeonConfigured } from '@/backend/services/neon/neonClient';
-import { isModerationAdmin, resolveRequestUser } from '@/backend/services/auth/sessionGuard';
+import {
+  isKnowledgeTrainer,
+  isModerationAdmin,
+  resolveRequestUser,
+} from '@/backend/services/auth/sessionGuard';
 import {
   normalizeModerationStatus,
   sanitizeKnowledgeCreatePayload,
@@ -137,10 +141,29 @@ function buildBackendLabel(backend: KnowledgeStorageBackend): string {
 
 export async function GET(req: NextRequest) {
   try {
-    const [{ entries: allRaw, storageBackend }, { user, verifiedByToken }] = await Promise.all([
-      knowledgeRepository.fetchAllEntriesFreshAsync(),
-      resolveRequestUser(req),
-    ]);
+    const { user, verifiedByToken } = await resolveRequestUser(req);
+    if (!user) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Vui lòng đăng nhập tài khoản được chỉ định (Admin / AI Trainer) để truy cập kho tri thức dạy lỗi AI.',
+          code: 'AUTH_REQUIRED',
+        },
+        { status: 401 }
+      );
+    }
+    if (!isKnowledgeTrainer(user)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Tài khoản của bạn không có quyền xem dữ liệu huấn luyện lỗi AI nội bộ.',
+          code: 'FORBIDDEN',
+        },
+        { status: 403 }
+      );
+    }
+
+    const { entries: allRaw, storageBackend } = await knowledgeRepository.fetchAllEntriesFreshAsync();
 
     const { searchParams } = new URL(req.url);
     const query = searchParams.get('query') || undefined;
@@ -212,6 +235,16 @@ export async function POST(req: NextRequest) {
           code: 'AUTH_REQUIRED',
         },
         { status: 401 }
+      );
+    }
+    if (!isKnowledgeTrainer(user)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Tài khoản của bạn chưa được cấp quyền huấn luyện lỗi AI.',
+          code: 'FORBIDDEN',
+        },
+        { status: 403 }
       );
     }
 

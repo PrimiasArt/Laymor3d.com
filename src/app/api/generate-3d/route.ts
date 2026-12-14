@@ -1,9 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { aiService } from '@/backend/services/ai/AIService';
 import { AIProviderType } from '@/backend/domain/models';
+import { isStrictAdmin, resolveRequestUser } from '@/backend/services/auth/sessionGuard';
 
 export async function POST(req: NextRequest) {
   try {
+    const { user } = await resolveRequestUser(req);
+    if (!user) {
+      return NextResponse.json(
+        { error: 'Vui lòng đăng nhập tài khoản LAYMOR để sử dụng tính năng Tạo Mô Hình 3D Bằng AI.' },
+        { status: 401 }
+      );
+    }
+
     const body = await req.json();
     const { imageUrl, imageBase64, engine = 'simulation', prompt, modelType = 'organic' } = body;
 
@@ -24,6 +33,11 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
+  const { user } = await resolveRequestUser(req);
+  if (!user) {
+    return NextResponse.json({ error: 'Vui lòng đăng nhập tài khoản LAYMOR.' }, { status: 401 });
+  }
+
   const { searchParams } = new URL(req.url);
   const jobId = searchParams.get('jobId');
 
@@ -33,6 +47,10 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Không tìm thấy job' }, { status: 404 });
     }
     return NextResponse.json({ job });
+  }
+
+  if (!isStrictAdmin(user)) {
+    return NextResponse.json({ error: 'Chỉ Admin mới có quyền liệt kê toàn bộ lịch sử AI Jobs.' }, { status: 403 });
   }
 
   const jobs = aiService.getAllJobs();

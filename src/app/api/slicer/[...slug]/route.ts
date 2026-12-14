@@ -6,6 +6,7 @@ import crypto from 'crypto';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { unzipSync, strFromU8 } from 'three/examples/jsm/libs/fflate.module.js';
+import { isInternalStaff, resolveRequestUser } from '@/backend/services/auth/sessionGuard';
 
 const execFileAsync = promisify(execFile);
 
@@ -905,8 +906,18 @@ export async function GET(
   const { slug } = await context.params;
   const endpoint = (slug || []).join('/');
 
-  // 1. GET /api/slicer/status
+  // 1. GET /api/slicer/status (Internal Staff / Admin only — hides OS binary paths & Cloud Worker URLs from guests)
   if (endpoint === 'status') {
+    const { user } = await resolveRequestUser(req);
+    if (!user) {
+      return NextResponse.json({ error: 'Vui lòng đăng nhập tài khoản kỹ thuật.' }, { status: 401 });
+    }
+    if (!isInternalStaff(user)) {
+      return NextResponse.json(
+        { error: 'Chỉ Quản trị viên và Kỹ sư xưởng mới có quyền truy cập cấu hình Slicer CLI.' },
+        { status: 403 }
+      );
+    }
     const slicers = detectSlicers();
     return NextResponse.json({
       status: 'ok',
@@ -944,7 +955,7 @@ export async function GET(
                 ? 'Bò Highland Cow Lông Xù (Bambu Studio Native)'
                 : f.replace(/\.[^/.]+$/, ''),
               fileName: f,
-              path: fullPath,
+              path: f,
               sizeBytes: stat.size,
               sizeMb: (stat.size / (1024 * 1024)).toFixed(1) + ' MB',
               extension: lower.endsWith('.3mf') ? '3mf' : lower.endsWith('.obj') ? 'obj' : 'stl',
@@ -964,30 +975,29 @@ export async function GET(
     });
   }
 
-  // 3. GET /api/slicer/model-file
+  // 3. GET /api/slicer/model-file (Strictly jailed to public/3dsim/models/*.{stl,3mf,obj} — blocks Path Traversal / LFI)
   if (endpoint === 'model-file') {
-    const reqPath = req.nextUrl.searchParams.get('path') || '';
-    let resolvedPath = reqPath;
-    if (!resolvedPath || !fs.existsSync(resolvedPath)) {
-      const baseName = path.basename(reqPath || 'highland_cow.stl');
-      const fallback = path.join(process.cwd(), 'public', '3dsim', 'models', baseName);
-      if (fs.existsSync(fallback)) {
-        resolvedPath = fallback;
-      }
+    const reqPath = req.nextUrl.searchParams.get('path') || 'highland_cow.stl';
+    const safeBaseName = path.basename(reqPath);
+    const lowerBase = safeBaseName.toLowerCase();
+    if (!lowerBase.endsWith('.stl') && !lowerBase.endsWith('.3mf') && !lowerBase.endsWith('.obj')) {
+      return NextResponse.json({ error: 'Định dạng tệp 3D không hợp lệ.' }, { status: 400 });
     }
 
-    if (!resolvedPath || !fs.existsSync(resolvedPath)) {
+    const modelsDir = path.resolve(process.cwd(), 'public', '3dsim', 'models');
+    const resolvedPath = path.resolve(modelsDir, safeBaseName);
+    if (!resolvedPath.startsWith(modelsDir + path.sep) || !fs.existsSync(resolvedPath)) {
       return NextResponse.json({ error: 'File not found' }, { status: 404 });
     }
 
     try {
-      const buf = fs.readFileSync(resolvedPath);
+      const buf = fs.readFileSync(/*turbopackIgnore: true*/ resolvedPath);
       return new NextResponse(buf, {
         status: 200,
         headers: {
           'Content-Type': 'application/octet-stream',
           'Content-Length': String(buf.length),
-          'Content-Disposition': `attachment; filename="${encodeURIComponent(path.basename(resolvedPath))}"`,
+          'Content-Disposition': `attachment; filename="${encodeURIComponent(safeBaseName)}"`,
         },
       });
     } catch (err: any) {
@@ -1046,8 +1056,18 @@ export async function GET(
     return NextResponse.json({ error: 'No pre-cached toolpaths for this model' }, { status: 404 });
   }
 
-  // 6. GET /api/slicer/cloud-status (Kiểm tra trạng thái Docker Headless OrcaSlicer/Bambu Worker + Local CLI)
+  // 6. GET /api/slicer/cloud-status (Internal Staff / Admin only)
   if (endpoint === 'cloud-status') {
+    const { user } = await resolveRequestUser(req);
+    if (!user) {
+      return NextResponse.json({ error: 'Vui lòng đăng nhập tài khoản kỹ thuật.' }, { status: 401 });
+    }
+    if (!isInternalStaff(user)) {
+      return NextResponse.json(
+        { error: 'Chỉ Quản trị viên và Kỹ sư xưởng mới có quyền kiểm tra trạng thái Cloud Slicer.' },
+        { status: 403 }
+      );
+    }
     const cloudCfg = getCloudWorkerConfig();
     const slicers = detectSlicers();
     let cloudWorkerReachable = false;
@@ -1191,13 +1211,23 @@ export async function POST(
     }
   }
 
-  // 2. POST /api/slicer/slice
+  // 2. POST /api/slicer/slice (Internal Staff / Admin only — blocks arbitrary slicerPath & modelPath)
   if (endpoint === 'slice') {
     try {
+      const { user } = await resolveRequestUser(req);
+      if (!user) {
+        return NextResponse.json({ success: false, error: 'Vui lòng đăng nhập tài khoản kỹ thuật.' }, { status: 401 });
+      }
+      if (!isInternalStaff(user)) {
+        return NextResponse.json(
+          { success: false, error: 'Chỉ Quản trị viên và Kỹ sư xưởng mới được phép thực thi Slicer CLI.' },
+          { status: 403 }
+        );
+      }
+
       const data = await req.json().catch(() => ({}));
       const {
         engine = 'bambu_studio',
-        slicerPath,
         modelName = '3D Benchy (Calibration Ship)',
         modelPath,
         fileUrl,
@@ -1206,7 +1236,8 @@ export async function POST(
 
       const slicers = detectSlicers();
       const targetSlicer = slicers.find((s) => s.id === engine) || slicers[0];
-      const exePath = slicerPath || targetSlicer.path;
+      // SECURITY: Never trust client-supplied slicerPath! Always use server-detected binary path.
+      const exePath = targetSlicer.path;
 
       const supportEnabled = supportSettings.enabled !== false;
       const treeStyle = String(supportSettings.style || 'organic');
@@ -1215,7 +1246,7 @@ export async function POST(
       const branchDiameter = Number(supportSettings.branchDiameter || 2.2);
 
       // Tier 1A: Remote URL direct cloud worker slice (bypasses Vercel 4.5MB body limit)
-      if (typeof fileUrl === 'string' && fileUrl.startsWith('http')) {
+      if (typeof fileUrl === 'string' && fileUrl.startsWith('https://')) {
         const cloudUrlResult = await tryForwardUrlToCloudWorker(fileUrl, modelName, {
           engine,
           supportEnabled,
@@ -1234,20 +1265,18 @@ export async function POST(
         }
       }
 
-      // Resolve server-side model file path if present
+      // Resolve server-side model file path strictly inside public/3dsim/models
       let resolvedModelFile: string | undefined;
       if (typeof modelPath === 'string' && modelPath.length > 0) {
-        if (fs.existsSync(modelPath)) {
-          resolvedModelFile = modelPath;
-        } else {
-          const candidate = path.join(
-            process.cwd(),
-            'public',
-            '3dsim',
-            'models',
-            path.basename(modelPath)
-          );
-          if (fs.existsSync(candidate)) resolvedModelFile = candidate;
+        const safeBase = path.basename(modelPath);
+        const modelsDir = path.resolve(process.cwd(), 'public', '3dsim', 'models');
+        const candidate = path.resolve(modelsDir, safeBase);
+        if (
+          candidate.startsWith(modelsDir + path.sep) &&
+          /\.(stl|3mf|obj)$/i.test(safeBase) &&
+          fs.existsSync(candidate)
+        ) {
+          resolvedModelFile = candidate;
         }
       }
 

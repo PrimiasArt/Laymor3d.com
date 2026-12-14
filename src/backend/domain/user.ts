@@ -47,7 +47,7 @@ export const DEFAULT_USER_FEATURE_PERMISSIONS: Record<UserRole, IUserFeaturePerm
   seller: {
     canEditPrintProfile: true,
     canExport3MF: true,
-    canSubmitDefectKnowledge: true,
+    canSubmitDefectKnowledge: false,
     canUseAI3DGenerator: true,
     canUseCrossReference: true,
     canOrderPrintService: true,
@@ -56,7 +56,7 @@ export const DEFAULT_USER_FEATURE_PERMISSIONS: Record<UserRole, IUserFeaturePerm
   user: {
     canEditPrintProfile: true,
     canExport3MF: true,
-    canSubmitDefectKnowledge: true,
+    canSubmitDefectKnowledge: false,
     canUseAI3DGenerator: true,
     canUseCrossReference: true,
     canOrderPrintService: true,

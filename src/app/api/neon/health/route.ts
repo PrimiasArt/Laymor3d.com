@@ -1,16 +1,26 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { isNeonConfigured, executeNeonQuery } from '@/backend/services/neon/neonClient';
+import { isStrictAdmin, resolveRequestUser } from '@/backend/services/auth/sessionGuard';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const { user } = await resolveRequestUser(req);
+  if (!user) {
+    return NextResponse.json({ error: 'Vui lòng đăng nhập Admin.' }, { status: 401 });
+  }
+  if (!isStrictAdmin(user)) {
+    return NextResponse.json(
+      { error: 'Chỉ Master Admin mới có quyền kiểm tra hạ tầng Database.' },
+      { status: 403 }
+    );
+  }
+
   const configured = isNeonConfigured();
 
   if (!configured) {
     return NextResponse.json({
       status: 'unconfigured_fallback',
-      message: 'DATABASE_URL chưa được thiết lập. 3D Hub v2 đang chạy chế độ Mock In-Memory.',
+      message: 'DATABASE_URL chưa được thiết lập. Hệ thống đang chạy chế độ dự phòng.',
       database: 'Neon PostgreSQL (Scale-to-Zero)',
-      help: 'Vui lòng cung cấp DATABASE_URL (postgres://...) trong biến môi trường Vercel hoặc file .env.local để kết nối Neon DB.',
-      tables: ['models_3d', 'orders', 'trends_analytics', 'wallet_transactions', 'obsidian_vault_notes'],
     });
   }
 
@@ -29,7 +39,6 @@ export async function GET() {
     );
   }
 
-  // Lấy danh sách các bảng hiện có
   const tablesRes = await executeNeonQuery(`
     SELECT table_name 
     FROM information_schema.tables 

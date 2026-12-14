@@ -134,6 +134,23 @@ export function SimulatorHeader({
   const isStrictAdmin = Boolean(
     currentUser && (currentUser.role === 'admin' || currentUser.username === 'hlcai_admin')
   );
+  const isInternalStaff = Boolean(
+    currentUser &&
+      (currentUser.role === 'admin' ||
+        currentUser.role === 'mod' ||
+        currentUser.role === 'staff' ||
+        currentUser.username === 'hlcai_admin')
+  );
+  const isKnowledgeTrainer = Boolean(
+    currentUser &&
+      (isInternalStaff ||
+        currentUser.username?.startsWith('ai_trainer_') ||
+        currentUser.allowedFeatures?.canManageKnowledgeBase === true ||
+        (currentUser.id !== 'usr-customer-1' &&
+          currentUser.username !== 'demo_user' &&
+          currentUser.role !== 'seller' &&
+          currentUser.allowedFeatures?.canSubmitDefectKnowledge === true))
+  );
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isStudioMenuOpen, setIsStudioMenuOpen] = useState(false);
   const studioBtnRef = useRef<HTMLButtonElement>(null);
@@ -215,10 +232,10 @@ export function SimulatorHeader({
           >
             <div className="px-1.5 pb-2 border-b studio-border flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase tracking-widest studio-text-muted">
-                CÔNG CỤ KỸ THUẬT &amp; AI
+                {isInternalStaff ? 'CÔNG CỤ KỸ THUẬT & AI' : 'TIỆN ÍCH IN 3D & AI'}
               </span>
               <span className="text-[9px] font-mono px-1.5 py-0.5 rounded studio-gold-badge font-semibold">
-                ORCA C++ WASM
+                {isInternalStaff ? 'ORCA C++ WASM' : 'LAYMOR STUDIO'}
               </span>
             </div>
 
@@ -243,7 +260,7 @@ export function SimulatorHeader({
                     </span>
                   </div>
                   <div className="text-[10px] studio-text-secondary">
-                    Chẩn đoán Overhang, Warping &amp; vá lỗi tự động
+                    Chẩn đoán Overhang, Warping &amp; tối ưu tự động
                   </div>
                 </div>
               </div>
@@ -266,11 +283,11 @@ export function SimulatorHeader({
                   <div className="text-xs font-semibold studio-text-primary flex items-center gap-1.5">
                     <span>Chuyên Gia AI Tư Vấn In 3D</span>
                     <span className="text-[9px] px-1.5 py-0.2 rounded font-mono studio-gold-badge">
-                      COPILOT
+                      {currentUser ? 'COPILOT' : 'ĐĂNG NHẬP'}
                     </span>
                   </div>
                   <div className="text-[10px] studio-text-secondary">
-                    Tối ưu thông số Bambu • Chat AI • Chẩn đoán ảnh lỗi
+                    Tối ưu thông số • Chat AI • Chẩn đoán ảnh lỗi
                   </div>
                 </div>
               </div>
@@ -292,8 +309,13 @@ export function SimulatorHeader({
                     <IconMeshGen size={15} />
                   </div>
                   <div>
-                    <div className="text-xs font-semibold studio-text-primary">
-                      Tạo Mô Hình 3D Bằng AI (Trellis / Tripo)
+                    <div className="text-xs font-semibold studio-text-primary flex items-center gap-1.5">
+                      <span>Tạo Mô Hình 3D Bằng AI</span>
+                      {!currentUser && (
+                        <span className="text-[9px] px-1.5 py-0.2 rounded font-mono studio-gold-badge">
+                          ĐĂNG NHẬP
+                        </span>
+                      )}
                     </div>
                     <div className="text-[10px] studio-text-secondary">
                       Sinh lưới 3D từ mô tả văn bản hoặc ảnh chụp
@@ -303,32 +325,32 @@ export function SimulatorHeader({
               </button>
             )}
 
-            {/* 4. Cloud / Local Slicer CLI */}
+            {/* 4. Bambu Timelapse Studio (Customer-safe preview utility) */}
             <button
               type="button"
               onClick={() => {
                 setIsStudioMenuOpen(false);
-                onOpenLocalSlicerModal();
+                onOpenTimelapseModal();
               }}
-              className="w-full flex items-center justify-between p-2 rounded-xl hover:bg-[var(--bg-hover)] text-left transition-all cursor-pointer"
+              className="w-full flex items-center justify-between p-2 rounded-xl hover:bg-[var(--bg-hover)] text-left transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg studio-card flex items-center justify-center studio-text-gold shrink-0">
-                  <IconTerminal size={15} />
+                <div className="w-8 h-8 rounded-lg studio-card flex items-center justify-center studio-text-secondary shrink-0">
+                  <IconAperture size={15} />
                 </div>
                 <div>
                   <div className="text-xs font-semibold studio-text-primary">
-                    Nhập .gcode.3mf / Bambu Studio CLI
+                    Quay Video Timelapse In 3D
                   </div>
                   <div className="text-[10px] studio-text-secondary">
-                    Nạp G-code gốc từ Bambu Studio hoặc chạy CLI nội bộ
+                    Ghi hình Smooth Timelapse quá trình đùn từng lớp
                   </div>
                 </div>
               </div>
             </button>
 
-            {/* 5. Defect Knowledge Base */}
-            {onOpenDefectKnowledgeModal && (
+            {/* 5. Defect Knowledge Base (STRICTLY AI Trainer / Staff / Mod / Admin ONLY) */}
+            {isKnowledgeTrainer && onOpenDefectKnowledgeModal && (
               <button
                 type="button"
                 data-testid="defect-knowledge-header-btn"
@@ -344,42 +366,45 @@ export function SimulatorHeader({
                   </div>
                   <div>
                     <div className="text-xs font-semibold studio-text-primary">
-                      Dạy AI Lỗi Thực Tế &amp; Tri Thức
+                      Dạy AI Lỗi Thực Tế &amp; Tri Thức (Nội Bộ)
                     </div>
                     <div className="text-[10px] studio-text-secondary">
-                      Đóng góp mẫu lỗi thực chiến &amp; quy tắc tự động vá
+                      Huấn luyện mẫu lỗi xưởng &amp; xuất/nhập Excel
                     </div>
                   </div>
                 </div>
               </button>
             )}
 
-            {/* 6. Timelapse Studio */}
-            <button
-              type="button"
-              onClick={() => {
-                setIsStudioMenuOpen(false);
-                onOpenTimelapseModal();
-              }}
-              className="w-full flex items-center justify-between p-2 rounded-xl hover:bg-[var(--bg-hover)] text-left transition-colors cursor-pointer"
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg studio-card flex items-center justify-center studio-text-secondary shrink-0">
-                  <IconAperture size={15} />
-                </div>
-                <div>
-                  <div className="text-xs font-semibold studio-text-primary">
-                    Bambu Timelapse Studio
+            {/* 6. Cloud / Local Slicer CLI (STRICTLY Internal Staff / Admin ONLY) */}
+            {isInternalStaff && (
+              <button
+                type="button"
+                data-testid="local-slicer-cli-btn"
+                onClick={() => {
+                  setIsStudioMenuOpen(false);
+                  onOpenLocalSlicerModal();
+                }}
+                className="w-full flex items-center justify-between p-2 rounded-xl hover:bg-[var(--bg-hover)] text-left transition-all cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg studio-card flex items-center justify-center studio-text-gold shrink-0">
+                    <IconTerminal size={15} />
                   </div>
-                  <div className="text-[10px] studio-text-secondary">
-                    Ghi hình Smooth Timelapse góc máy Purge Chute
+                  <div>
+                    <div className="text-xs font-semibold studio-text-primary">
+                      Nhập .gcode.3mf / Bambu Studio CLI
+                    </div>
+                    <div className="text-[10px] studio-text-secondary">
+                      Nạp G-code gốc hoặc chạy Cloud/Local CLI nội bộ
+                    </div>
                   </div>
                 </div>
-              </div>
-            </button>
+              </button>
+            )}
 
-            {/* 7. Gemini API Key (Strict Admin Only) */}
-            {isStrictAdmin ? (
+            {/* 7. Gemini API Key (STRICTLY Master Admin ONLY — completely hidden for non-admins) */}
+            {isStrictAdmin && (
               <button
                 type="button"
                 data-testid="gemini-key-modal-btn"
@@ -412,112 +437,91 @@ export function SimulatorHeader({
                   </div>
                 </div>
               </button>
-            ) : (
-              <div className="w-full flex items-center justify-between p-2 rounded-xl studio-card opacity-85 text-left">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg studio-card flex items-center justify-center studio-text-gold shrink-0">
-                    <IconKeyMinimal size={15} />
-                  </div>
-                  <div>
-                    <div className="text-xs font-semibold studio-text-primary flex items-center gap-2">
-                      <span>Trợ Lý AI Server</span>
-                      <span
-                        className={`text-[9px] px-1.5 py-0.2 rounded font-mono ${
-                          hasGeminiKey
-                            ? 'bg-emerald-500/15 text-emerald-500 border border-emerald-500/30'
-                            : 'studio-gold-badge'
-                        }`}
-                      >
-                        {hasGeminiKey ? 'ĐÃ KẾT NỐI' : 'CHỜ ADMIN BẬT'}
-                      </span>
-                    </div>
-                    <div className="text-[10px] studio-text-secondary">
-                      Khóa API được Admin quản lý tập trung trên Server
-                    </div>
-                  </div>
-                </div>
+            )}
+
+            {/* 8. Live Telemetry (Staff/Admin) & Supabase Hub (Strict Admin ONLY) */}
+            {(isInternalStaff || isStrictAdmin) && (
+              <div className="grid grid-cols-2 gap-1.5 pt-1">
+                {isInternalStaff && onOpenLiveInspectorModal && (
+                  <button
+                    type="button"
+                    data-testid="report-live-header-btn"
+                    onClick={() => {
+                      setIsStudioMenuOpen(false);
+                      onOpenLiveInspectorModal();
+                    }}
+                    className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl studio-card hover:bg-[var(--bg-hover)] text-[11px] font-semibold studio-text-primary cursor-pointer"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-gold)] animate-pulse" />
+                    <span>Report Live</span>
+                  </button>
+                )}
+                {isStrictAdmin && onOpenSupabaseHub && (
+                  <button
+                    type="button"
+                    data-testid="supabase-hub-btn"
+                    onClick={() => {
+                      setIsStudioMenuOpen(false);
+                      onOpenSupabaseHub();
+                    }}
+                    className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl studio-card hover:bg-[var(--bg-hover)] text-[11px] font-semibold studio-text-primary cursor-pointer"
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        isSupabaseConnected ? 'bg-emerald-500' : 'bg-[var(--accent-gold)]'
+                      }`}
+                    />
+                    <span>Supabase Hub</span>
+                  </button>
+                )}
               </div>
             )}
 
-            {/* 8. Live Telemetry & Supabase */}
-            <div className="grid grid-cols-2 gap-1.5 pt-1">
-              {onOpenLiveInspectorModal && (
-                <button
-                  type="button"
-                  data-testid="report-live-header-btn"
-                  onClick={() => {
-                    setIsStudioMenuOpen(false);
-                    onOpenLiveInspectorModal();
-                  }}
-                  className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl studio-card hover:bg-[var(--bg-hover)] text-[11px] font-semibold studio-text-primary cursor-pointer"
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-gold)] animate-pulse" />
-                  <span>Report Live</span>
-                </button>
-              )}
-              {onOpenSupabaseHub && (
-                <button
-                  type="button"
-                  data-testid="supabase-hub-btn"
-                  onClick={() => {
-                    setIsStudioMenuOpen(false);
-                    onOpenSupabaseHub();
-                  }}
-                  className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl studio-card hover:bg-[var(--bg-hover)] text-[11px] font-semibold studio-text-primary cursor-pointer"
-                >
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      isSupabaseConnected ? 'bg-emerald-500' : 'bg-[var(--accent-gold)]'
+            {/* 9. Dual-Engine Switcher (STRICTLY Internal Staff / Admin ONLY) */}
+            {isInternalStaff && (
+              <div className="pt-2 border-t studio-border space-y-1.5">
+                <div className="flex items-center justify-between px-1">
+                  <span className="text-[10px] font-medium studio-text-secondary">
+                    Nhân Mô Phỏng (Core Engine):
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsStudioMenuOpen(false);
+                      onOpenEngineModal();
+                    }}
+                    className="text-[10px] studio-text-gold hover:underline cursor-pointer"
+                  >
+                    Chi tiết kiến trúc →
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5 studio-card p-1 rounded-xl">
+                  <button
+                    type="button"
+                    onClick={() => onSetEngine('wasm_client')}
+                    className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-[11px] transition-all cursor-pointer ${
+                      simulatorEngine === 'wasm_client'
+                        ? 'studio-pill-active'
+                        : 'studio-pill-inactive font-medium'
                     }`}
-                  />
-                  <span>Supabase Hub</span>
-                </button>
-              )}
-            </div>
-
-            {/* 9. Dual-Engine Switcher */}
-            <div className="pt-2 border-t studio-border space-y-1.5">
-              <div className="flex items-center justify-between px-1">
-                <span className="text-[10px] font-medium studio-text-secondary">
-                  Nhân Mô Phỏng (Core Engine):
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsStudioMenuOpen(false);
-                    onOpenEngineModal();
-                  }}
-                  className="text-[10px] studio-text-gold hover:underline cursor-pointer"
-                >
-                  Chi tiết kiến trúc →
-                </button>
+                  >
+                    <span>Orca C++ Wasm</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSetEngine('pro_local')}
+                    className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-[11px] transition-all cursor-pointer ${
+                      simulatorEngine === 'pro_local'
+                        ? 'studio-pill-active'
+                        : 'studio-pill-inactive font-medium'
+                    }`}
+                  >
+                    <span>G-Code Telemetry</span>
+                  </button>
+                </div>
               </div>
-
-              <div className="grid grid-cols-2 gap-1.5 studio-card p-1 rounded-xl">
-                <button
-                  type="button"
-                  onClick={() => onSetEngine('wasm_client')}
-                  className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-[11px] transition-all cursor-pointer ${
-                    simulatorEngine === 'wasm_client'
-                      ? 'studio-pill-active'
-                      : 'studio-pill-inactive font-medium'
-                  }`}
-                >
-                  <span>Orca C++ Wasm</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onSetEngine('pro_local')}
-                  className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-[11px] transition-all cursor-pointer ${
-                    simulatorEngine === 'pro_local'
-                      ? 'studio-pill-active'
-                      : 'studio-pill-inactive font-medium'
-                  }`}
-                >
-                  <span>G-Code Telemetry</span>
-                </button>
-              </div>
-            </div>
+            )}
           </div>,
           document.body
         )

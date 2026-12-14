@@ -1,8 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { obsidianVaultService } from '@/backend/services/knowledge/ObsidianVaultService';
+import { isInternalStaff, resolveRequestUser } from '@/backend/services/auth/sessionGuard';
 
 export async function GET(req: NextRequest) {
   try {
+    const { user } = await resolveRequestUser(req);
+    if (!user) {
+      return NextResponse.json({ success: false, error: 'Vui lòng đăng nhập tài khoản nội bộ.' }, { status: 401 });
+    }
+    if (!isInternalStaff(user)) {
+      return NextResponse.json(
+        { success: false, error: 'Chỉ nhân sự nội bộ và Admin mới có quyền truy cập Obsidian Vault.' },
+        { status: 403 }
+      );
+    }
+
     const { searchParams } = new URL(req.url);
     const query = searchParams.get('q') || '';
     const folder = searchParams.get('folder') || undefined;
@@ -34,6 +46,17 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const { user } = await resolveRequestUser(req);
+    if (!user) {
+      return NextResponse.json({ success: false, error: 'Vui lòng đăng nhập tài khoản nội bộ.' }, { status: 401 });
+    }
+    if (!isInternalStaff(user)) {
+      return NextResponse.json(
+        { success: false, error: 'Chỉ nhân sự nội bộ và Admin mới có quyền ghi tệp Obsidian Vault.' },
+        { status: 403 }
+      );
+    }
+
     const body = await req.json();
     const { folder = 'Models', filename, content } = body;
 

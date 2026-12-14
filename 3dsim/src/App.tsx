@@ -32,6 +32,7 @@ import {
 import {
   runPreflightInspection,
   fetchLearnedDefectRulesFromDB,
+  setLearnedDefectRules,
   ICustomDefectKnowledgeRule,
 } from '@/services/preflightAnalyzer';
 import { DefectKnowledgeModal } from '@/components/controls/DefectKnowledgeModal';
@@ -224,13 +225,6 @@ export default function App() {
   });
   const captureSnapshotRef = useRef<(() => string | null) | null>(null);
 
-  // Nạp quy tắc lỗi học từ Knowledge Database (/api/knowledge) khi khởi động
-  useEffect(() => {
-    fetchLearnedDefectRulesFromDB().then((rules) => {
-      setLearnedDefectRulesState(rules);
-    });
-  }, []);
-
   const [showHeatmap, setShowHeatmap] = useState<boolean>(false);
   const [showToolhead, setShowToolhead] = useState<boolean>(true);
   const [showSupport, setShowSupport] = useState<boolean>(true);
@@ -250,13 +244,40 @@ export default function App() {
 
   const {
     currentUser,
+    isAuthenticated,
+    isStrictAdmin,
+    isInternalStaff,
+    isKnowledgeTrainer,
     login: handleAuthLogin,
     logout: handleAuthLogout,
     isFeatureAllowed,
   } = useLaymorAuth(showSimToast);
-  const isStrictAdmin = Boolean(
-    currentUser && (currentUser.role === 'admin' || currentUser.username === 'hlcai_admin')
-  );
+
+  // Chỉ nạp quy tắc huấn luyện lỗi AI nội bộ khi tài khoản có quyền (Admin / Staff / Mod / AI Trainer);
+  // xóa sạch khỏi bộ nhớ và đóng toàn bộ modal nội bộ ngay khi đăng xuất hoặc là khách thường!
+  useEffect(() => {
+    if (isKnowledgeTrainer) {
+      fetchLearnedDefectRulesFromDB().then((rules) => {
+        setLearnedDefectRulesState(rules);
+      });
+    } else {
+      setLearnedDefectRules([]);
+      setLearnedDefectRulesState([]);
+      setIsDefectKnowledgeOpen(false);
+    }
+
+    if (!isInternalStaff) {
+      setIsLocalSlicerModalOpen(false);
+      setIsLiveInspectorOpen(false);
+      setIsEngineModalOpen(false);
+      setSimulatorEngine('wasm_client');
+    }
+
+    if (!isStrictAdmin) {
+      setIsSupabaseHubOpen(false);
+      setIsGeminiKeyModalOpen(false);
+    }
+  }, [isKnowledgeTrainer, isInternalStaff, isStrictAdmin, currentUser?.id]);
   useEffect(() => {
     fetchServerGeminiAvailability(true).then((status) => {
       setHasGeminiKey(status.available);
@@ -1592,28 +1613,51 @@ export default function App() {
           setIsExportModalOpen(true);
         }}
         onOpenTimelapseModal={() => setIsTimelapseModalOpen(true)}
-        onOpenSupportAIModal={() => setIsSupportAIModalOpen(true)}
+        onOpenSupportAIModal={() => {
+          if (!isAuthenticated) {
+            showSimToast('🔒 Vui lòng đăng nhập tài khoản LAYMOR để sử dụng Chuyên Gia AI Tư Vấn.');
+            setIsAuthModalOpen(true);
+            return;
+          }
+          setIsSupportAIModalOpen(true);
+        }}
         hasGeminiKey={hasGeminiKey}
         onOpenGeminiKeyModal={handleOpenGeminiKeyModal}
-        onOpenLocalSlicerModal={() => setIsLocalSlicerModalOpen(true)}
+        onOpenLocalSlicerModal={() => {
+          if (!isInternalStaff) return;
+          setIsLocalSlicerModalOpen(true);
+        }}
         onOpenModelLibrary={() => setIsModelLibraryOpen(true)}
-        onOpenLiveInspectorModal={() => setIsLiveInspectorOpen(true)}
-        onOpenSupabaseHub={() => setIsSupabaseHubOpen(true)}
+        onOpenLiveInspectorModal={
+          isInternalStaff ? () => setIsLiveInspectorOpen(true) : undefined
+        }
+        onOpenSupabaseHub={
+          isStrictAdmin ? () => setIsSupabaseHubOpen(true) : undefined
+        }
         isSupabaseConnected={isSupabaseConnected}
         onOpenAI3DModal={() => {
+          if (!isAuthenticated) {
+            showSimToast('🔒 Vui lòng đăng nhập tài khoản LAYMOR để tạo mô hình 3D bằng AI.');
+            setIsAuthModalOpen(true);
+            return;
+          }
           if (!isFeatureAllowed('canUseAI3DGenerator')) {
             showSimToast('⚠ Tài khoản của bạn chưa được mở khóa AI 3D Generator.');
             return;
           }
           setIsAI3DModalOpen(true);
         }}
-        onOpenDefectKnowledgeModal={() => {
-          if (!isFeatureAllowed('canSubmitDefectKnowledge')) {
-            showSimToast('⚠ Tài khoản của bạn chưa được cấp quyền Đóng góp Dạy AI Lỗi.');
-            return;
-          }
-          setIsDefectKnowledgeOpen(true);
-        }}
+        onOpenDefectKnowledgeModal={
+          isKnowledgeTrainer
+            ? () => {
+                if (!isFeatureAllowed('canSubmitDefectKnowledge')) {
+                  showSimToast('⚠ Tài khoản của bạn chưa được cấp quyền Đóng góp Dạy AI Lỗi.');
+                  return;
+                }
+                setIsDefectKnowledgeOpen(true);
+              }
+            : undefined
+        }
         theme={theme}
         onToggleTheme={handleToggleTheme}
         onSyncToStudio={handleSyncBackToStudio}
@@ -1661,9 +1705,16 @@ export default function App() {
           }}
           isOpen={isProfileOpen}
           onToggleOpen={() => setIsProfileOpen((prev) => !prev)}
-          onOpenSupportAIModal={() => setIsSupportAIModalOpen(true)}
-          onOpenGeminiKeyModal={handleOpenGeminiKeyModal}
-          onOpenLocalSlicerModal={() => setIsLocalSlicerModalOpen(true)}
+          onOpenSupportAIModal={() => {
+            if (!isAuthenticated) {
+              showSimToast('🔒 Vui lòng đăng nhập tài khoản LAYMOR để dùng AI Tối Ưu Góc Đặt.');
+              setIsAuthModalOpen(true);
+              return;
+            }
+            setIsSupportAIModalOpen(true);
+          }}
+          onOpenGeminiKeyModal={isStrictAdmin ? handleOpenGeminiKeyModal : undefined}
+          onOpenLocalSlicerModal={isInternalStaff ? () => setIsLocalSlicerModalOpen(true) : undefined}
           isAdmin={isStrictAdmin}
           uiMode={uiMode}
           onChangeUiMode={handleSetUiMode}
@@ -1672,8 +1723,8 @@ export default function App() {
         {/* 2.2 Center 3D Viewport Stage + Docked Bottom Action/Timeline Bar */}
         <div className="flex-1 min-w-0 min-h-0 relative flex flex-col overflow-hidden">
           <main className="viewport-stage flex-1 min-h-0 relative w-full overflow-hidden">
-            {/* Simulation Run Log Pill (Pro mode only) */}
-            {uiMode === 'pro' && (
+            {/* Simulation Run Log Pill (Internal Engineering Staff / Admin ONLY) */}
+            {uiMode === 'pro' && isInternalStaff && (
               <SimulationRunLogPanel
                 logs={simulationLogs}
                 isProfileOpen={isProfileOpen}
@@ -1862,40 +1913,50 @@ export default function App() {
           setSimulationState((prev) => ({ ...prev, isPlaying: true, isCompleted: false }));
         }}
         profile={profile}
-        onOpenDefectKnowledgeModal={() => setIsDefectKnowledgeOpen(true)}
+        isInternalStaff={isInternalStaff}
+        isKnowledgeTrainer={isKnowledgeTrainer}
+        onOpenDefectKnowledgeModal={
+          isKnowledgeTrainer ? () => setIsDefectKnowledgeOpen(true) : undefined
+        }
       />
 
-      {/* 5.05. Defect Knowledge Base & User/Admin Learning Modal */}
-      <DefectKnowledgeModal
-        isOpen={isDefectKnowledgeOpen}
-        onClose={() => setIsDefectKnowledgeOpen(false)}
-        currentProfile={profile}
-        onRulesUpdated={(rules) => setLearnedDefectRulesState(rules)}
-        onApplyFix={handleApplyFix}
-      />
+      {/* 5.05. Defect Knowledge Base & User/Admin Learning Modal (Authorized Trainers / Admins ONLY) */}
+      {isKnowledgeTrainer && (
+        <DefectKnowledgeModal
+          isOpen={isDefectKnowledgeOpen}
+          onClose={() => setIsDefectKnowledgeOpen(false)}
+          currentProfile={profile}
+          onRulesUpdated={(rules) => setLearnedDefectRulesState(rules)}
+          onApplyFix={handleApplyFix}
+        />
+      )}
 
-      {/* 5.1. Live Telemetry & Locked Report Parameters Inspector Modal */}
-      <LiveReportInspectorModal
-        isOpen={isLiveInspectorOpen}
-        onClose={() => {
-          setIsLiveInspectorOpen(false);
-          setSelectedReportLogId(null);
-        }}
-        currentProfile={profile}
-        simulationLogs={simulationLogs}
-        initialSelectedLogId={selectedReportLogId}
-        onRestoreProfile={(savedProfile) => {
-          setProfile(savedProfile);
-          recordSimulationLog('Nạp từ Report Live', savedProfile);
-        }}
-      />
+      {/* 5.1. Live Telemetry & Locked Report Parameters Inspector Modal (Internal Staff / Admin ONLY) */}
+      {isInternalStaff && (
+        <LiveReportInspectorModal
+          isOpen={isLiveInspectorOpen}
+          onClose={() => {
+            setIsLiveInspectorOpen(false);
+            setSelectedReportLogId(null);
+          }}
+          currentProfile={profile}
+          simulationLogs={simulationLogs}
+          initialSelectedLogId={selectedReportLogId}
+          onRestoreProfile={(savedProfile) => {
+            setProfile(savedProfile);
+            recordSimulationLog('Nạp từ Report Live', savedProfile);
+          }}
+        />
+      )}
 
-      {/* 5.2. Supabase Cloud Hub Modal */}
-      <SupabaseHubModal
-        isOpen={isSupabaseHubOpen}
-        onClose={() => setIsSupabaseHubOpen(false)}
-        onStatusChange={(connected) => setIsSupabaseConnected(connected)}
-      />
+      {/* 5.2. Supabase Cloud Hub Modal (Master Admin ONLY) */}
+      {isStrictAdmin && (
+        <SupabaseHubModal
+          isOpen={isSupabaseHubOpen}
+          onClose={() => setIsSupabaseHubOpen(false)}
+          onStatusChange={(connected) => setIsSupabaseConnected(connected)}
+        />
+      )}
 
       {/* 6. Export Slicer Profile & 3MF/STL Modal */}
       <ExportProfileModal
@@ -1908,14 +1969,16 @@ export default function App() {
         modelTransform={modelTransform}
       />
 
-      {/* 7. Dual-Engine Comparison Modal (So Sánh 2 Phương Án Engine 1 vs Engine 2) */}
-      <EngineComparisonModal
-        isOpen={isEngineModalOpen}
-        onClose={() => setIsEngineModalOpen(false)}
-        activeEngine={simulatorEngine}
-        onSelectEngine={setSimulatorEngine}
-        onOpenLocalSlicer={() => setIsLocalSlicerModalOpen(true)}
-      />
+      {/* 7. Dual-Engine Comparison Modal (Internal Staff / Admin ONLY) */}
+      {isInternalStaff && (
+        <EngineComparisonModal
+          isOpen={isEngineModalOpen}
+          onClose={() => setIsEngineModalOpen(false)}
+          activeEngine={simulatorEngine}
+          onSelectEngine={setSimulatorEngine}
+          onOpenLocalSlicer={() => setIsLocalSlicerModalOpen(true)}
+        />
+      )}
 
       {/* 8. Bambu Lab Print Timelapse Studio Modal */}
       <BambuTimelapseModal
@@ -1929,43 +1992,49 @@ export default function App() {
         onCaptureSnapshot={() => (captureSnapshotRef.current ? captureSnapshotRef.current() : null)}
       />
 
-      {/* 9. Bambu Studio Support AI Copilot & Gemini Reasoning Modal */}
-      <BambuSupportAIAssistantModal
-        isOpen={isSupportAIModalOpen}
-        onClose={() => setIsSupportAIModalOpen(false)}
-        currentModel={currentModel}
-        geometry={geometry}
-        profile={profile}
-        modelTransform={modelTransform}
-        onChangeProfile={(updated) => {
-          setShowSupport(true);
-          setProfile((prev) => ({ ...prev, ...updated }));
-        }}
-        onChangeTransform={setModelTransform}
-        isAdmin={isStrictAdmin}
-      />
+      {/* 9. Bambu Studio Support AI Copilot & Gemini Reasoning Modal (Logged-in Users ONLY) */}
+      {isAuthenticated && (
+        <BambuSupportAIAssistantModal
+          isOpen={isSupportAIModalOpen}
+          onClose={() => setIsSupportAIModalOpen(false)}
+          currentModel={currentModel}
+          geometry={geometry}
+          profile={profile}
+          modelTransform={modelTransform}
+          onChangeProfile={(updated) => {
+            setShowSupport(true);
+            setProfile((prev) => ({ ...prev, ...updated }));
+          }}
+          onChangeTransform={setModelTransform}
+          isAdmin={isStrictAdmin}
+        />
+      )}
 
-      {/* 10. Dedicated Gemini AI API Key Configuration Modal */}
-      <GeminiApiKeyModal
-        isOpen={isGeminiKeyModalOpen}
-        onClose={() => setIsGeminiKeyModalOpen(false)}
-        onKeyUpdated={(hasKey) => setHasGeminiKey(hasKey)}
-        isAdmin={isStrictAdmin}
-      />
+      {/* 10. Dedicated Gemini AI API Key Configuration Modal (Master Admin ONLY) */}
+      {isStrictAdmin && (
+        <GeminiApiKeyModal
+          isOpen={isGeminiKeyModalOpen}
+          onClose={() => setIsGeminiKeyModalOpen(false)}
+          onKeyUpdated={(hasKey) => setHasGeminiKey(hasKey)}
+          isAdmin={isStrictAdmin}
+        />
+      )}
 
-      {/* 11. Local Slicer CLI Studio Modal (Bambu Studio & PrusaSlicer) */}
-      <LocalSlicerModal
-        isOpen={isLocalSlicerModalOpen}
-        onClose={() => setIsLocalSlicerModalOpen(false)}
-        currentModel={currentModel}
-        profile={profile}
-        onApplyProfilePatch={(patch) => {
-          setShowSupport(true);
-          setProfile((prev) => ({ ...prev, ...patch }));
-        }}
-        onApplySliceResult={handleApplySliceResult}
-        onImportBambuGcodeFile={handleImportNativeSupportFile}
-      />
+      {/* 11. Local Slicer CLI Studio Modal (Internal Staff / Admin ONLY) */}
+      {isInternalStaff && (
+        <LocalSlicerModal
+          isOpen={isLocalSlicerModalOpen}
+          onClose={() => setIsLocalSlicerModalOpen(false)}
+          currentModel={currentModel}
+          profile={profile}
+          onApplyProfilePatch={(patch) => {
+            setShowSupport(true);
+            setProfile((prev) => ({ ...prev, ...patch }));
+          }}
+          onApplySliceResult={handleApplySliceResult}
+          onImportBambuGcodeFile={handleImportNativeSupportFile}
+        />
+      )}
 
       {/* 12. Model Library & 3MF Local Browser Modal */}
       <ModelLibraryModal
@@ -1976,12 +2045,14 @@ export default function App() {
         onLoadCustomGeometry={handleLoadCustomGeometry}
       />
 
-      {/* 13. AI 3D Generator Studio Modal (Trellis • Tripo3D • Meshy) */}
-      <AI3DGeneratorModal
-        isOpen={isAI3DModalOpen}
-        onClose={() => setIsAI3DModalOpen(false)}
-        onModelLoaded={handleAIModelLoaded}
-      />
+      {/* 13. AI 3D Generator Studio Modal (Logged-in Users ONLY) */}
+      {isAuthenticated && (
+        <AI3DGeneratorModal
+          isOpen={isAI3DModalOpen}
+          onClose={() => setIsAI3DModalOpen(false)}
+          onModelLoaded={handleAIModelLoaded}
+        />
+      )}
 
       {/* 14. Unified LAYMOR SSO Account & Login Modal (Đồng bộ 2 chiều giữa / và /3dsim) */}
       <LaymorAuthModal

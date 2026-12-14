@@ -1,12 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auditLogRepository } from '@/backend/repositories/AuditLogRepository';
-import { userRepository } from '@/backend/repositories/UserRepository';
+import { isModerationAdmin, resolveRequestUser } from '@/backend/services/auth/sessionGuard';
 
 export async function GET(req: NextRequest) {
   try {
-    const activeUser = userRepository.getActiveUser();
-    if (!activeUser || (activeUser.role !== 'admin' && activeUser.role !== 'mod')) {
-      return NextResponse.json({ error: 'Chỉ Quản trị viên và Điều phối viên mới có quyền xem Nhật Ký Kiểm Toán' }, { status: 403 });
+    const { user: activeUser } = await resolveRequestUser(req);
+    if (!activeUser) {
+      return NextResponse.json({ error: 'Vui lòng đăng nhập tài khoản quản trị.' }, { status: 401 });
+    }
+    if (!isModerationAdmin(activeUser)) {
+      return NextResponse.json(
+        { error: 'Chỉ Quản trị viên và Điều phối viên mới có quyền xem Nhật Ký Kiểm Toán' },
+        { status: 403 }
+      );
     }
 
     const { searchParams } = new URL(req.url);
@@ -29,8 +35,11 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const activeUser = userRepository.getActiveUser();
-    if (!activeUser || (activeUser.role !== 'admin' && activeUser.role !== 'mod')) {
+    const { user: activeUser } = await resolveRequestUser(req);
+    if (!activeUser) {
+      return NextResponse.json({ error: 'Vui lòng đăng nhập tài khoản quản trị.' }, { status: 401 });
+    }
+    if (!isModerationAdmin(activeUser)) {
       return NextResponse.json({ error: 'Không có quyền ghi nhận nhật ký kiểm toán' }, { status: 403 });
     }
 

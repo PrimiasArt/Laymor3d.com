@@ -210,12 +210,52 @@ export function useLaymorAuth(onStatusToast?: (msg: string) => void) {
     onStatusToast?.('✓ Đã đăng xuất đồng bộ trên toàn hệ thống LAYMOR.');
   }, [onStatusToast]);
 
+  const isStrictAdmin = Boolean(
+    currentUser && (currentUser.role === 'admin' || currentUser.username === 'hlcai_admin')
+  );
+
+  const isInternalStaff = Boolean(
+    currentUser &&
+      (currentUser.role === 'admin' ||
+        currentUser.role === 'mod' ||
+        currentUser.role === 'staff' ||
+        currentUser.username === 'hlcai_admin')
+  );
+
+  const isKnowledgeTrainer = Boolean(
+    currentUser &&
+      (isInternalStaff ||
+        currentUser.username?.startsWith('ai_trainer_') ||
+        currentUser.allowedFeatures?.canManageKnowledgeBase === true ||
+        (currentUser.id !== 'usr-customer-1' &&
+          currentUser.username !== 'demo_user' &&
+          currentUser.role !== 'seller' &&
+          currentUser.allowedFeatures?.canSubmitDefectKnowledge === true))
+  );
+
   const isFeatureAllowed = useCallback(
     (featureKey: keyof ILaymorFeaturePermissions): boolean => {
-      if (!currentUser) {
-        return true; // Cho phép khách trải nghiệm mô phỏng, trừ khi tài khoản bị giới hạn rõ ràng bởi Admin
+      if (featureKey === 'canManageKnowledgeBase') {
+        return Boolean(
+          currentUser &&
+            (currentUser.role === 'admin' ||
+              currentUser.role === 'mod' ||
+              currentUser.username === 'hlcai_admin' ||
+              currentUser.allowedFeatures?.canManageKnowledgeBase === true)
+        );
       }
-      if (currentUser.role === 'admin' || currentUser.username === 'hlcai_admin') {
+      if (featureKey === 'canSubmitDefectKnowledge') {
+        return isKnowledgeTrainer;
+      }
+      if (featureKey === 'canUseAI3DGenerator') {
+        if (!currentUser) return false;
+        if (isStrictAdmin) return true;
+        return currentUser.allowedFeatures?.canUseAI3DGenerator !== false;
+      }
+      if (!currentUser) {
+        return true; // Cho phép khách vãng lai trải nghiệm xem 3D, chỉnh thông số cơ bản & tải .3MF mẫu
+      }
+      if (isStrictAdmin) {
         return true;
       }
       if (currentUser.allowedFeatures && currentUser.allowedFeatures[featureKey] !== undefined) {
@@ -223,14 +263,17 @@ export function useLaymorAuth(onStatusToast?: (msg: string) => void) {
       }
       return true;
     },
-    [currentUser]
+    [currentUser, isKnowledgeTrainer, isStrictAdmin]
   );
 
   return {
     currentUser,
     isLoading,
     isAuthenticated: Boolean(currentUser),
-    isAdmin: currentUser?.role === 'admin',
+    isAdmin: isStrictAdmin,
+    isStrictAdmin,
+    isInternalStaff,
+    isKnowledgeTrainer,
     refreshSession: fetchSession,
     login,
     logout,

@@ -146,6 +146,37 @@ export async function resolveRequestActiveUser(
   };
 }
 
+export function isStrictAdmin(user: IUser | null | undefined): boolean {
+  return Boolean(user && (user.role === 'admin' || user.username === 'hlcai_admin'));
+}
+
 export function isModerationAdmin(user: IUser | null | undefined): boolean {
   return Boolean(user && (user.role === 'admin' || user.role === 'mod' || user.username === 'hlcai_admin'));
+}
+
+export function isInternalStaff(user: IUser | null | undefined): boolean {
+  return Boolean(
+    user &&
+      (user.role === 'admin' ||
+        user.role === 'mod' ||
+        user.role === 'staff' ||
+        user.username === 'hlcai_admin')
+  );
+}
+
+export function isKnowledgeTrainer(user: IUser | null | undefined): boolean {
+  if (!user) return false;
+  if (isInternalStaff(user)) return true;
+  if (user.username && user.username.startsWith('ai_trainer_')) return true;
+  if (user.allowedFeatures?.canManageKnowledgeBase === true) return true;
+  // Exclude default demo customer & seller unless explicitly configured as a dedicated trainer account
+  if (
+    user.id !== 'usr-customer-1' &&
+    user.username !== 'demo_user' &&
+    user.role !== 'seller' &&
+    user.allowedFeatures?.canSubmitDefectKnowledge === true
+  ) {
+    return true;
+  }
+  return false;
 }

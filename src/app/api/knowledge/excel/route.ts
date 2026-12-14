@@ -3,7 +3,11 @@ import { knowledgeRepository } from '@/backend/repositories/KnowledgeRepository'
 import { auditLogRepository } from '@/backend/repositories/AuditLogRepository';
 import { isNeonConfigured } from '@/backend/services/neon/neonClient';
 import { supabaseCloudService } from '@/backend/db/supabaseClient';
-import { isModerationAdmin, resolveRequestUser } from '@/backend/services/auth/sessionGuard';
+import {
+  isKnowledgeTrainer,
+  isModerationAdmin,
+  resolveRequestUser,
+} from '@/backend/services/auth/sessionGuard';
 import {
   normalizeModerationStatus,
   sanitizeKnowledgeCreatePayload,
@@ -41,6 +45,28 @@ function isOwnEntry(entry: IKnowledgeEntry, userId: string, username?: string, n
 
 export async function GET(req: NextRequest) {
   try {
+    const { user } = await resolveRequestUser(req);
+    if (!user) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Vui lòng đăng nhập tài khoản được chỉ định (Admin / AI Trainer) để xuất file Excel tri thức.',
+          code: 'AUTH_REQUIRED',
+        },
+        { status: 401 }
+      );
+    }
+    if (!isKnowledgeTrainer(user)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Tài khoản của bạn không có quyền xuất dữ liệu huấn luyện AI.',
+          code: 'FORBIDDEN',
+        },
+        { status: 403 }
+      );
+    }
+
     const { searchParams } = new URL(req.url);
     const isTemplate = searchParams.get('template') === '1';
     const format = (searchParams.get('format') || 'xlsx').toLowerCase();
@@ -61,10 +87,7 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const [{ entries: allRaw }, { user }] = await Promise.all([
-      knowledgeRepository.fetchAllEntriesFreshAsync(),
-      resolveRequestUser(req),
-    ]);
+    const { entries: allRaw } = await knowledgeRepository.fetchAllEntriesFreshAsync();
 
     const adminCaller = isModerationAdmin(user);
     let visible = adminCaller
@@ -131,6 +154,16 @@ export async function POST(req: NextRequest) {
           code: 'AUTH_REQUIRED',
         },
         { status: 401 }
+      );
+    }
+    if (!isKnowledgeTrainer(user)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Tài khoản của bạn không có quyền nhập dữ liệu huấn luyện AI.',
+          code: 'FORBIDDEN',
+        },
+        { status: 403 }
       );
     }
 

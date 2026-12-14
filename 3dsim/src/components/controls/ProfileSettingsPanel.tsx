@@ -707,10 +707,10 @@ export function ProfileSettingsPanel({
                         </ParamHintTooltip>
                       </span>
                       <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 font-bold">
-                        ORCA WASM
+                        {isAdmin ? 'ORCA WASM' : 'AUTO 3D'}
                       </span>
                     </div>
-                    <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                    <div className={`grid ${onOpenLocalSlicerModal ? 'grid-cols-2' : 'grid-cols-1'} gap-1.5 pt-0.5`}>
                       {onOpenSupportAIModal && (
                         <button
                           type="button"

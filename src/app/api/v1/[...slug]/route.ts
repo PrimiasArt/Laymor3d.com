@@ -9,7 +9,13 @@ import {
   moderateLearningCaseDurableAsync,
   IHistoricalLearningCase,
 } from '@/backend/services/slicing/SelfImprovingAiAdvisor';
-import { isModerationAdmin, resolveRequestUser } from '@/backend/services/auth/sessionGuard';
+import {
+  isInternalStaff,
+  isKnowledgeTrainer,
+  isModerationAdmin,
+  isStrictAdmin,
+  resolveRequestUser,
+} from '@/backend/services/auth/sessionGuard';
 import { isNeonConfigured } from '@/backend/services/neon/neonClient';
 import { auditLogRepository } from '@/backend/repositories/AuditLogRepository';
 import {
@@ -133,10 +139,20 @@ export async function GET(
   const pathKey = (slug || []).join('/');
 
   if (pathKey === 'supabase/status') {
+    const { user } = await resolveRequestUser(req);
+    if (!user) return NextResponse.json({ error: 'Vui lòng đăng nhập Admin.' }, { status: 401 });
+    if (!isStrictAdmin(user)) {
+      return NextResponse.json({ error: 'Chỉ Admin mới có quyền xem cấu hình Supabase.' }, { status: 403 });
+    }
     return NextResponse.json(supabaseCloudService.getStatus());
   }
 
   if (pathKey === 'storage/status') {
+    const { user } = await resolveRequestUser(req);
+    if (!user) return NextResponse.json({ error: 'Vui lòng đăng nhập Admin.' }, { status: 401 });
+    if (!isStrictAdmin(user)) {
+      return NextResponse.json({ error: 'Chỉ Admin mới có quyền xem trạng thái lưu trữ.' }, { status: 403 });
+    }
     const { cases, persistedBackend } = await fetchLearningCasesDurableAsync();
     return NextResponse.json({
       googleDriveSheets: googleDriveSheetsBridge.getStatus(),
@@ -147,6 +163,15 @@ export async function GET(
 
   if (pathKey === 'ai/learning-dataset') {
     const { user } = await resolveRequestUser(req);
+    if (!user) {
+      return NextResponse.json({ error: 'Vui lòng đăng nhập tài khoản AI Trainer hoặc Admin.' }, { status: 401 });
+    }
+    if (!isKnowledgeTrainer(user)) {
+      return NextResponse.json(
+        { error: 'Chỉ Admin và Chuyên viên huấn luyện AI mới có quyền xem bộ dữ liệu học 12D.' },
+        { status: 403 }
+      );
+    }
     const { cases, persistedBackend } = await fetchLearningCasesDurableAsync({
       includeAllForAdmin: isModerationAdmin(user),
       userId: user?.id,
@@ -159,6 +184,11 @@ export async function GET(
   }
 
   if (pathKey === 'supabase/sql-schema') {
+    const { user } = await resolveRequestUser(req);
+    if (!user) return NextResponse.json({ error: 'Vui lòng đăng nhập Admin.' }, { status: 401 });
+    if (!isStrictAdmin(user)) {
+      return NextResponse.json({ error: 'Chỉ Admin mới có quyền tải SQL Schema.' }, { status: 403 });
+    }
     return new NextResponse(LAYMOR3D_SUPABASE_SQL_SCHEMA, {
       status: 200,
       headers: { 'Content-Type': 'text/plain; charset=utf-8' },
@@ -206,21 +236,32 @@ export async function POST(
   const pathKey = (slug || []).join('/');
   const body = await req.json().catch(() => ({}));
 
-  if (pathKey === 'supabase/test') {
-    const res = await supabaseCloudService.testConnection(body.url, body.key);
-    return NextResponse.json(res);
-  }
+  if (pathKey === 'supabase/test' || pathKey === 'supabase/config' || pathKey === 'supabase/sync') {
+    const { user } = await resolveRequestUser(req);
+    if (!user) {
+      return NextResponse.json({ error: 'Vui lòng đăng nhập tài khoản Admin.' }, { status: 401 });
+    }
+    if (!isStrictAdmin(user)) {
+      return NextResponse.json(
+        { error: 'Chỉ tài khoản Master Admin mới được quyền cấu hình hoặc đồng bộ Supabase Cloud.' },
+        { status: 403 }
+      );
+    }
 
-  if (pathKey === 'supabase/config') {
-    const status = supabaseCloudService.updateConfig(
-      body.url || '',
-      body.key || '',
-      Boolean(body.auto_sync)
-    );
-    return NextResponse.json(status);
-  }
+    if (pathKey === 'supabase/test') {
+      const res = await supabaseCloudService.testConnection(body.url, body.key);
+      return NextResponse.json(res);
+    }
 
-  if (pathKey === 'supabase/sync') {
+    if (pathKey === 'supabase/config') {
+      const status = supabaseCloudService.updateConfig(
+        body.url || '',
+        body.key || '',
+        Boolean(body.auto_sync)
+      );
+      return NextResponse.json(status);
+    }
+
     const orders = orderRepository.getAllOrders();
     const users = userRepository.getAllUsers();
     const result = await supabaseCloudService.syncAll(orders, users);
@@ -228,6 +269,10 @@ export async function POST(
   }
 
   if (pathKey === 'nhat-ky/save-session') {
+    const { user } = await resolveRequestUser(req);
+    if (!isInternalStaff(user)) {
+      return NextResponse.json({ error: 'Chỉ nhân sự kỹ thuật mới có quyền ghi nhật ký Cloud.' }, { status: user ? 403 : 401 });
+    }
     const saved = await supabaseCloudService.recordPrintSession(body.session || body);
     return NextResponse.json({
       success: true,
@@ -299,6 +344,10 @@ export async function POST(
   }
 
   if (pathKey === 'storage/gdrive-init') {
+    const { user } = await resolveRequestUser(req);
+    if (!isInternalStaff(user)) {
+      return NextResponse.json({ error: 'Yêu cầu quyền kỹ thuật nội bộ.' }, { status: user ? 403 : 401 });
+    }
     const modelId = body.modelId || `mdl_${Date.now().toString(36)}`;
     const fp = body.fingerprint;
     let sheetResult: any = null;
@@ -328,6 +377,10 @@ export async function POST(
   }
 
   if (pathKey === 'storage/log-simulation') {
+    const { user } = await resolveRequestUser(req);
+    if (!isInternalStaff(user)) {
+      return NextResponse.json({ error: 'Yêu cầu quyền kỹ thuật nội bộ.' }, { status: user ? 403 : 401 });
+    }
     const row = GoogleDriveSheetsBridge.formatSimulationSessionRow({
       sessionId: body.sessionId || `session_${Date.now().toString(36)}`,
       timestamp: new Date().toISOString(),
@@ -359,10 +412,20 @@ export async function POST(
       return NextResponse.json(
         {
           success: false,
-          error: 'Vui lòng đăng nhập tài khoản Laymor3D để lưu dữ liệu học hình học cho AI.',
+          error: 'Vui lòng đăng nhập tài khoản Chuyên viên AI hoặc Admin để lưu ca học.',
           code: 'AUTH_REQUIRED',
         },
         { status: 401 }
+      );
+    }
+    if (!isKnowledgeTrainer(user)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Tài khoản của bạn chưa được cấp quyền huấn luyện dữ liệu AI.',
+          code: 'FORBIDDEN',
+        },
+        { status: 403 }
       );
     }
 
@@ -462,6 +525,10 @@ export async function POST(
   }
 
   if (pathKey.endsWith('/audit')) {
+    const { user } = await resolveRequestUser(req);
+    if (!isInternalStaff(user)) {
+      return NextResponse.json({ error: 'Chỉ nhân sự kỹ thuật mới có quyền xuất Obsidian Audit.' }, { status: user ? 403 : 401 });
+    }
     const sessionId = slug[1] || `session_${Date.now()}`;
     await supabaseCloudService.recordPrintSession({
       sessionId,

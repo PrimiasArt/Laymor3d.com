@@ -1,9 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { crawlerEngine } from '@/backend/services/crawler/CrawlerEngine';
 import { PlatformType } from '@/backend/domain/models';
+import { isInternalStaff, resolveRequestUser } from '@/backend/services/auth/sessionGuard';
 
 export async function POST(req: NextRequest) {
   try {
+    const { user } = await resolveRequestUser(req);
+    if (!user) {
+      return NextResponse.json({ error: 'Vui lòng đăng nhập tài khoản nội bộ.' }, { status: 401 });
+    }
+    if (!isInternalStaff(user)) {
+      return NextResponse.json(
+        { error: 'Chỉ Admin và Nhân sự kỹ thuật mới có quyền điều khiển Crawler.' },
+        { status: 403 }
+      );
+    }
     const body = await req.json();
     const { action, platform = 'all', keyword, depth = 'deep' } = body;
 
@@ -105,6 +116,16 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
+  const { user } = await resolveRequestUser(req);
+  if (!user) {
+    return NextResponse.json({ error: 'Vui lòng đăng nhập tài khoản nội bộ.' }, { status: 401 });
+  }
+  if (!isInternalStaff(user)) {
+    return NextResponse.json(
+      { error: 'Chỉ Admin và Nhân sự kỹ thuật mới có quyền truy cập kho dữ liệu Crawler.' },
+      { status: 403 }
+    );
+  }
   const { searchParams } = new URL(req.url);
   const platformParam = searchParams.get('platform');
   const platform = (platformParam && platformParam !== 'all') ? (platformParam as PlatformType) : undefined;

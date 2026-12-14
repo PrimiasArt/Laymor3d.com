@@ -30,14 +30,36 @@ export async function GET(req: NextRequest) {
     const hasMeshy = Boolean(config.apiKeys?.meshyApiKey);
     const hasMakerWorld = Boolean(config.apiKeys?.makerWorldCookie);
 
-    // TUYỆT ĐỐI KHÔNG gửi bất kỳ API key nào xuống client trừ tài khoản Admin thực thụ
+    // Đối với khách thường / chưa đăng nhập: CHỈ trả thông tin thương hiệu công khai & bảng hiển thị menu,
+    // TUYỆT ĐỐI KHÔNG gửi giá vốn nhựa, khấu hao xưởng, biên lợi nhuận, trạng thái khóa API hay backend lưu trữ!
+    if (!isStrictAdmin) {
+      return NextResponse.json({
+        success: true,
+        isStrictAdmin: false,
+        currentUserRole: user?.role || 'guest',
+        config: {
+          environment: config.environment || 'official',
+          commercial: {
+            brandName: config.commercial?.brandName || 'LAYMOR 3D',
+            companyName: config.commercial?.companyName || 'Công ty TNHH Halocom E-commerce',
+            hotline: config.commercial?.hotline || '0775015612',
+            supportEmail: config.commercial?.supportEmail || 'contact@laymor3d.com',
+            address: config.commercial?.address || '',
+            warrantyPolicy: config.commercial?.warrantyPolicy || '',
+            vatEnabled: config.commercial?.vatEnabled ?? true,
+          },
+          modulePermissions: config.modulePermissions,
+        },
+      });
+    }
+
     const safeConfig = {
       ...config,
       apiKeys: {
-        falKey: isStrictAdmin ? config.apiKeys.falKey : '',
-        meshyApiKey: isStrictAdmin ? config.apiKeys.meshyApiKey : '',
-        geminiApiKey: isStrictAdmin ? config.apiKeys.geminiApiKey : '',
-        makerWorldCookie: isStrictAdmin ? config.apiKeys.makerWorldCookie : '',
+        falKey: config.apiKeys.falKey,
+        meshyApiKey: config.apiKeys.meshyApiKey,
+        geminiApiKey: config.apiKeys.geminiApiKey,
+        makerWorldCookie: config.apiKeys.makerWorldCookie,
         preferredGeminiModel: config.apiKeys.preferredGeminiModel || 'gemini-2.0-flash',
       },
     };
@@ -45,8 +67,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       success: true,
       config: safeConfig,
-      isStrictAdmin,
-      currentUserRole: user?.role || 'guest',
+      isStrictAdmin: true,
+      currentUserRole: user?.role || 'admin',
       apiStatus: {
         geminiConnected: hasGemini,
         falConnected: hasFal,

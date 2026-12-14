@@ -320,6 +320,10 @@ function AdminPageContent() {
       } else {
         setAdminLoginId('');
         setAdminLoginPass('');
+        const redirectTarget = searchParams.get('redirect');
+        if (redirectTarget && redirectTarget.startsWith('/') && !redirectTarget.startsWith('//')) {
+          window.location.href = redirectTarget;
+        }
       }
     };
 

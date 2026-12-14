@@ -2,9 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { configRepository } from '@/backend/repositories/ConfigRepository';
 import { resolveRequestUser } from '@/backend/services/auth/sessionGuard';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    await configRepository.ensureHydratedAsync();
+    const [{ user }] = await Promise.all([
+      resolveRequestUser(req),
+      configRepository.ensureHydratedAsync(),
+    ]);
+    const isAdmin = Boolean(user && (user.role === 'admin' || user.username === 'hlcai_admin'));
     const config = configRepository.getConfig();
     return NextResponse.json({
       success: true,
@@ -15,14 +19,22 @@ export async function GET() {
         hotline: config.commercial?.hotline || '1900 6833 - 0988.333.444',
         supportEmail: config.commercial?.supportEmail || 'contact@3dhub.vn',
         address: config.commercial?.address || 'Khu Công Nghệ Cao, TP. Thủ Đức, TP. Hồ Chí Minh',
-        taxCode: config.commercial?.taxCode || '0318998822',
+        ...(isAdmin
+          ? {
+              taxCode: config.commercial?.taxCode || '0318998822',
+              commercialMarginPercent: config.commercial?.commercialMarginPercent ?? 25,
+            }
+          : {}),
         warrantyPolicy: config.commercial?.warrantyPolicy || 'Bảo hành 1 đổi 1 trong 7 ngày nếu lỗi in',
         vatEnabled: config.commercial?.vatEnabled ?? true,
-        commercialMarginPercent: config.commercial?.commercialMarginPercent ?? 25,
       },
-      profitMarginPercent: config.operations?.profitMarginPercent ?? 0,
-      updatedAt: config.updatedAt,
-      updatedBy: config.updatedBy,
+      ...(isAdmin
+        ? {
+            profitMarginPercent: config.operations?.profitMarginPercent ?? 0,
+            updatedAt: config.updatedAt,
+            updatedBy: config.updatedBy,
+          }
+        : {}),
     });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
