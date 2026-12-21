@@ -99,6 +99,9 @@ import { useTelemetryLogger } from '@/hooks/useTelemetryLogger';
 import { IconAxis, IconLayers, IconToolpath, IconSupport } from '@/components/icons/MinimalIcons';
 import { useLaymorAuth } from '@/hooks/useLaymorAuth';
 import { LaymorAuthModal } from '@/components/controls/LaymorAuthModal';
+import { ChibiCompanion } from '@/components/companion/ChibiCompanion';
+import { useChibiPreflightBridge } from '@/hooks/useChibiPreflightBridge';
+import { companion } from '@/services/companionStore';
 
 export default function App() {
   // 0. Unified LAYMOR Dark / Light Theme State (đồng bộ 2 chiều với Trang chủ / qua localStorage & prefers-color-scheme)
@@ -234,6 +237,8 @@ export default function App() {
   const [isExportModalOpen, setIsExportModalOpen] = useState<boolean>(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
   const [uploadSlicingStatus, setUploadSlicingStatus] = useState<string | null>(null);
+  // Tín hiệu mở khung chat của nhân vật AI Chibi (tăng dần mỗi lần bấm "Tư Vấn AI")
+  const [chibiChatSignal, setChibiChatSignal] = useState<number>(0);
 
   const showSimToast = useCallback((msg: string) => {
     setUploadSlicingStatus(msg);
@@ -869,9 +874,12 @@ export default function App() {
       if (!buffer) return;
       const gcodePlates = extractAllBambuPlatesGcodeFromBuffer(buffer, file.name);
       if (gcodePlates.length === 0) {
-        alert(
-          'File này chưa có dữ liệu G-Code đã cắt lát từ Bambu Studio.\nHãy chọn File -> Export -> Export plate sliced file (.gcode.3mf) hoặc Export G-code (.gcode) trong Bambu Studio!'
-        );
+        companion.say({
+          key: 'import:gcode-missing',
+          level: 'warning',
+          title: 'File chưa có G-Code đã cắt lớp',
+          text: 'Trong Bambu Studio, chọn **File → Export → Export plate sliced file (.gcode.3mf)** hoặc **Export G-code (.gcode)** rồi nạp lại giúp mình nha.',
+        });
         return;
       }
 
@@ -1297,7 +1305,12 @@ export default function App() {
           setTimeout(() => setUploadSlicingStatus(null), 3800);
         }
       } catch (err: any) {
-        alert('Không thể đọc file: ' + err.message);
+        companion.say({
+          key: 'upload:read-error',
+          level: 'critical',
+          title: 'Mình không đọc được file này',
+          text: `${err?.message || 'Lỗi không xác định'}\nBạn thử xuất lại file **.STL / .3MF / .OBJ** rồi tải lên lần nữa nhé.`,
+        });
       }
     };
     reader.readAsArrayBuffer(file);
@@ -1575,6 +1588,15 @@ export default function App() {
     }
   };
 
+  // Nhân vật AI Chibi: nói lỗi Preflight dạng bong bóng + biểu cảm "thinking" khi đang cắt lớp
+  useChibiPreflightBridge({
+    report: preflightReport,
+    modelName: currentModel.name,
+    slicing: orcaStatus,
+    onApplyFix: handleApplyFix,
+    onOpenReport: () => setIsReportModalOpen(true),
+  });
+
   return (
     <div className="h-dvh w-full flex flex-col overflow-hidden select-none bg-[var(--bg-canvas)] text-[var(--text-primary)] transition-colors duration-300">
       {/* 1. Docked Responsive Header Toolbar (Zero Clipping / Zero Missing Buttons) */}
@@ -1614,12 +1636,8 @@ export default function App() {
         }}
         onOpenTimelapseModal={() => setIsTimelapseModalOpen(true)}
         onOpenSupportAIModal={() => {
-          if (!isAuthenticated) {
-            showSimToast('🔒 Vui lòng đăng nhập tài khoản LAYMOR để sử dụng Chuyên Gia AI Tư Vấn.');
-            setIsAuthModalOpen(true);
-            return;
-          }
-          setIsSupportAIModalOpen(true);
+          // "Tư Vấn AI" giờ mở khung chat của nhân vật Chibi (khách chưa đăng nhập sẽ thấy nút mời đăng nhập ngay trong chat)
+          setChibiChatSignal((n) => n + 1);
         }}
         hasGeminiKey={hasGeminiKey}
         onOpenGeminiKeyModal={handleOpenGeminiKeyModal}
@@ -2053,6 +2071,37 @@ export default function App() {
           onModelLoaded={handleAIModelLoaded}
         />
       )}
+
+      {/* 13.5. Nhân vật AI Chibi nổi: bong bóng lỗi Preflight + Chat tư vấn in 3D */}
+      <ChibiCompanion
+        modelName={currentModel.name}
+        geometry={geometry}
+        profile={profile}
+        isAuthenticated={isAuthenticated}
+        userDisplayName={currentUser?.name}
+        chatOpenSignal={chibiChatSignal}
+        onRequireLogin={() => setIsAuthModalOpen(true)}
+        onApplyPatch={(patch, summary) => {
+          setShowSupport(true);
+          setProfile((prev) => ({ ...prev, ...patch }));
+          recordSimulationLog('Chibi AI áp dụng', { ...profile, ...patch });
+          companion.say({
+            key: 'chat:applied',
+            level: 'success',
+            mood: 'happy',
+            text: summary ? `Đã áp dụng: ${summary}` : 'Đã áp dụng thông số Chibi gợi ý!',
+            ttlMs: 4500,
+          });
+        }}
+        onOpenFullAdvisor={() => {
+          if (!isAuthenticated) {
+            setIsAuthModalOpen(true);
+            return;
+          }
+          setIsSupportAIModalOpen(true);
+        }}
+        onOpenReport={() => setIsReportModalOpen(true)}
+      />
 
       {/* 14. Unified LAYMOR SSO Account & Login Modal (Đồng bộ 2 chiều giữa / và /3dsim) */}
       <LaymorAuthModal
