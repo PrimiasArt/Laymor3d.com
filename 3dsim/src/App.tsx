@@ -2084,12 +2084,12 @@ export default function App() {
         onApplyPatch={(patch, summary) => {
           setShowSupport(true);
           setProfile((prev) => ({ ...prev, ...patch }));
-          recordSimulationLog('Chibi AI áp dụng', { ...profile, ...patch });
+          recordSimulationLog('Mỏ Mỏ AI áp dụng', { ...profile, ...patch });
           companion.say({
             key: 'chat:applied',
             level: 'success',
             mood: 'happy',
-            text: summary ? `Đã áp dụng: ${summary}` : 'Đã áp dụng thông số Chibi gợi ý!',
+            text: summary ? `Đã áp dụng: ${summary}` : 'Đã áp dụng thông số Mỏ Mỏ gợi ý!',
             ttlMs: 4500,
           });
         }}

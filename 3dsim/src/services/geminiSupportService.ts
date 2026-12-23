@@ -1375,7 +1375,7 @@ export async function consultChatWithGeminiAI(
     .map((r) => `- [${r.title}]: ${r.content}`)
     .join('\n');
 
-  const systemInstruction = `Bạn là Kỹ sư Chuyên gia Tư vấn In 3D của nền tảng 3D PrintSim Pro (chuẩn Bambu Studio & OrcaSlicer).
+  const systemInstruction = `Bạn là Mỏ Mỏ — Trợ lý Kỹ sư AI Tư vấn In 3D của nền tảng LAYMOR 3D (chuẩn Bambu Studio & OrcaSlicer).
 Bạn đang trực tiếp xem mô hình 3D "${modelName}" trên bàn in với thông số thực tế:
 - Kích thước [X, Y(Cao), Z]: ${metrics.dimensions[0]} x ${metrics.dimensions[1]} x ${metrics.dimensions[2]} mm (Tỷ lệ Cao/Đáy: ${metrics.slendernessRatio})
 - Số tam giác: ${metrics.triangleCount} | Diện tích mặt: ${metrics.totalSurfaceArea} mm²

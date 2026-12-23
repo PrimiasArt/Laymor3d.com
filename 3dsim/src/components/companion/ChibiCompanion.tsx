@@ -23,7 +23,7 @@ import {
 } from '@/services/companionStore';
 
 const MOODS: ChibiMood[] = ['idle', 'thinking', 'happy', 'worried', 'alert'];
-const chibiSrc = (mood: ChibiMood) => `${import.meta.env.BASE_URL}chibi/chibi_${mood}.png`;
+const chibiSrc = (mood: ChibiMood) => `${import.meta.env.BASE_URL}chibi/chibi_${mood}.png?v=2`;
 
 const QUICK_PROMPTS = [
   'Mẫu này có cần support không?',
@@ -188,8 +188,8 @@ export function ChibiCompanion({
         id: 'chibi-welcome',
         role: 'assistant',
         timestamp: nowTime(),
-        source: 'LAYMOR Chibi',
-        content: `Chào ${userDisplayName ? `**${userDisplayName}**` : 'bạn'}! Mình là **Chibi LAYMOR** 👋\nMình đang xem mẫu **"${modelName}"** cùng bạn. Cứ hỏi mình về support, chất lượng bề mặt, tốc độ hay lỗi in nhé!`,
+        source: 'Mỏ Mỏ',
+        content: `Chào ${userDisplayName ? `**${userDisplayName}**` : 'bạn'}! Mình là **Mỏ Mỏ** 👋\nMình đang xem mẫu **"${modelName}"** cùng bạn. Cứ hỏi mình về support, chất lượng bề mặt, tốc độ hay lỗi in nhé!`,
       },
     ]);
   }, [isChatOpen, messages.length, modelName, userDisplayName]);
@@ -255,7 +255,7 @@ export function ChibiCompanion({
     ) : (
       <img
         src={chibiSrc(mood)}
-        alt="Chibi LAYMOR"
+        alt="Mỏ Mỏ — Trợ lý AI LAYMOR"
         draggable={false}
         onError={() => setImageBroken(true)}
         className={`select-none pointer-events-none drop-shadow-[0_6px_14px_rgba(15,23,42,0.28)] ${extraClass}`}
@@ -278,7 +278,7 @@ export function ChibiCompanion({
       <div className="fixed z-[45]" style={containerStyle}>
         <button
           type="button"
-          title="Mở Chibi LAYMOR"
+          title="Mở Mỏ Mỏ"
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={(e) => handlePointerUp(e, () => companion.setMinimized(false))}
@@ -306,7 +306,7 @@ export function ChibiCompanion({
           <div className="flex items-center gap-2 px-3 py-2 border-b border-[var(--border-hairline)]">
             <Sparkles className="w-4 h-4 text-[var(--accent-primary)]" />
             <div className="flex-1 min-w-0">
-              <div className="text-[13px] font-semibold leading-tight">Chibi LAYMOR</div>
+              <div className="text-[13px] font-semibold leading-tight">Mỏ Mỏ</div>
               <div className="text-[10.5px] text-[var(--text-muted)] truncate">
                 Trợ lý AI tư vấn in 3D • {modelName}
               </div>
@@ -397,7 +397,7 @@ export function ChibiCompanion({
                       handleSend();
                     }
                   }}
-                  placeholder="Hỏi Chibi về mẫu in này..."
+                  placeholder="Hỏi Mỏ Mỏ về mẫu in này..."
                   className="flex-1 resize-none max-h-24 rounded-xl bg-[var(--bg-input)] border border-[var(--border-hairline)] px-3 py-2 text-[12.5px] outline-none focus:border-[var(--accent-primary)]"
                 />
                 <button
@@ -419,7 +419,7 @@ export function ChibiCompanion({
                 className="w-full flex items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-white text-[12.5px] font-semibold py-2"
               >
                 <LogIn className="w-4 h-4" />
-                Đăng nhập để chat với Chibi
+                Đăng nhập để chat với Mỏ Mỏ
               </button>
               <p className="mt-1.5 text-center text-[10.5px] text-[var(--text-muted)]">
                 Cảnh báo lỗi in vẫn hiện miễn phí kể cả khi chưa đăng nhập.
@@ -469,7 +469,7 @@ export function ChibiCompanion({
           </button>
           <button
             type="button"
-            title="Thu nhỏ Chibi"
+            title="Thu nhỏ Mỏ Mỏ"
             onClick={() => {
               setIsChatOpen(false);
               companion.setMinimized(true);
@@ -481,7 +481,7 @@ export function ChibiCompanion({
         </div>
         <button
           type="button"
-          title={isChatOpen ? 'Đóng chat' : 'Chat với Chibi LAYMOR (kéo để di chuyển)'}
+          title={isChatOpen ? 'Đóng chat' : 'Chat với Mỏ Mỏ (kéo để di chuyển)'}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={(e) => handlePointerUp(e, () => (isChatOpen ? setIsChatOpen(false) : openChat()))}
