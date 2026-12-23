@@ -71,7 +71,7 @@ function StudioInner() {
     rotateStep,
     setMaterialColor,
     setLightingIntensity,
-  } = useModelViewer('#6366f1');
+  } = useModelViewer('#1A75FF');
 
   // Hook quản lý máy in, kích thước, support, mô hình mẫu và mô phỏng in 3D
   const {
@@ -448,25 +448,25 @@ function StudioInner() {
   return (
     <div className="space-y-6">
       {/* Studio Header Bar */}
-      <div className="vision-glass-panel rounded-[32px] p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 border border-slate-200/90 bg-white/85 shadow-xs">
-        <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-full bg-cyan-50 border border-cyan-200 flex items-center justify-center text-cyan-600 shrink-0 shadow-xs">
+      <div className="laymor-surface rounded-[28px] sm:rounded-[32px] p-4 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5 sm:gap-4">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#1A75FF] to-[#3FA9F5] text-white flex items-center justify-center shrink-0 shadow-sm">
             <Box className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-              3D Studio &amp; Slicer Intelligence
+            <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
+              LAYMOR 3D Studio &amp; Slicer Intelligence
             </h1>
-            <p className="text-xs sm:text-sm text-slate-600 mt-1">
-              Trung tâm chuẩn bị bản in: Căn chỉnh khổ máy, mô phỏng cắt lớp in FDM và cấu hình Tree Support
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-0.5">
+              Trung tâm chuẩn bị bản in: AI Ảnh 2D → 3D, căn chỉnh khổ máy &amp; đồng bộ trực tiếp sang 3DSim
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {simLiveMetrics && (
-            <span className="text-xs font-bold px-3.5 py-1.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center gap-1.5 shadow-xs">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+            <span className="text-xs font-bold px-3.5 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/35 flex items-center gap-1.5 shadow-2xs">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>
                 Printability: {simLiveMetrics.printabilityScore}/100 • Overhang {simLiveMetrics.overhangPercent}%
               </span>
@@ -476,18 +476,18 @@ function StudioInner() {
           <button
             type="button"
             onClick={() => handleLaunchFullSimulator('filament_preview')}
-            className="text-xs font-bold px-3.5 py-1.5 rounded-full bg-slate-900 hover:bg-slate-800 text-amber-300 border border-slate-700 flex items-center gap-1.5 shadow-xs transition-all cursor-pointer active:scale-95"
+            className="text-xs font-bold px-4 py-2 rounded-full bg-gradient-to-r from-[#1A75FF] to-[#3FA9F5] hover:from-[#1D4ED8] hover:to-[#0284C7] text-white flex items-center gap-1.5 shadow-xs transition-all cursor-pointer active:scale-95"
             title="Mở trình mô phỏng G-Code, Conformal Tree Support & Sợi In Bambu toàn màn hình"
           >
-            <Cpu className="w-3.5 h-3.5 text-amber-400" />
-            <span>Mở 3D Simulator PRO (G-Code &amp; Sợi In)</span>
-            <ExternalLink className="w-3 h-3 opacity-80" />
+            <Cpu className="w-3.5 h-3.5" />
+            <span>Mở 3D Simulator PRO (/3dsim)</span>
+            <ExternalLink className="w-3 h-3 opacity-90" />
           </button>
 
           {/* Quick Engine Indicator */}
-          <span className="text-xs font-bold px-3.5 py-1.5 rounded-full bg-cyan-50 text-cyan-800 border border-cyan-200 flex items-center gap-1.5 shadow-xs">
-            <Sparkles className="w-3.5 h-3.5 text-cyan-600" />
-            <span>AI: Fal.ai Trellis Engine</span>
+          <span className="text-xs font-bold px-3.5 py-1.5 rounded-full bg-sky-50 dark:bg-sky-500/15 text-[#1D4ED8] dark:text-[#3FA9F5] border border-sky-200 dark:border-sky-500/35 flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>AI: Fal.ai Trellis</span>
           </span>
         </div>
       </div>
@@ -503,13 +503,14 @@ function StudioInner() {
         {/* Left Column: Tabbed Controls (AI Creation vs Slicer & Support Prefs) */}
         <div className="lg:col-span-5 space-y-4">
           {/* Navigation Tabs between Slicer Settings and AI Studio */}
-          <div className="flex rounded-full bg-slate-100 p-1.5 border border-slate-200 backdrop-blur-xl">
+          <div className="flex rounded-2xl bg-slate-100 dark:bg-slate-900 p-1.5 border border-slate-200 dark:border-slate-800">
             <button
+              type="button"
               onClick={() => setActiveTab('slicer')}
-              className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-full text-xs font-bold transition-all ${
+              className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
                 activeTab === 'slicer'
-                  ? 'bg-white text-cyan-900 shadow-sm border border-slate-200/80 font-bold'
-                  : 'text-slate-600 hover:text-slate-900 font-medium'
+                  ? 'bg-[#1A75FF] text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               <Sliders className="w-3.5 h-3.5" />
@@ -517,11 +518,12 @@ function StudioInner() {
             </button>
 
             <button
+              type="button"
               onClick={() => setActiveTab('ai')}
-              className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-full text-xs font-bold transition-all ${
+              className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
                 activeTab === 'ai'
-                  ? 'bg-white text-cyan-900 shadow-sm border border-slate-200/80 font-bold'
-                  : 'text-slate-600 hover:text-slate-900 font-medium'
+                  ? 'bg-[#1A75FF] text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               <Sparkles className="w-3.5 h-3.5" />
@@ -997,13 +999,13 @@ function StudioInner() {
 
       {/* Floating Toast Notification */}
       {(toastMessage || studioToast) && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 px-5 py-3 rounded-full bg-slate-900 border border-slate-700 shadow-2xl text-white text-xs font-semibold animate-in fade-in slide-in-from-bottom-3 duration-200">
+        <div className="fixed bottom-6 right-4 sm:right-6 z-50 flex items-center gap-2.5 px-5 py-3 rounded-2xl bg-slate-900/95 backdrop-blur-md border border-[#3FA9F5]/60 shadow-2xl text-white text-xs font-semibold animate-toastSlideIn">
           <span>{toastMessage || studioToast}</span>
         </div>
       )}
 
       {fileError && (
-        <div className="fixed bottom-20 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-2xl bg-rose-950/85 border border-rose-500/50 shadow-2xl backdrop-blur-2xl text-rose-200 text-xs font-medium max-w-md animate-in fade-in slide-in-from-bottom-2 duration-200">
+        <div className="fixed bottom-20 right-4 sm:right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-2xl bg-rose-950/90 border border-rose-500/50 shadow-2xl backdrop-blur-2xl text-rose-200 text-xs font-medium max-w-md animate-toastSlideIn">
           <AlertCircle className="w-5 h-5 text-rose-400 shrink-0" />
           <span className="flex-1 leading-relaxed">{fileError}</span>
           <button

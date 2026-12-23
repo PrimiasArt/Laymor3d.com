@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   IconSliders,
   IconCube,
@@ -56,6 +56,17 @@ export function ProfileSettingsPanel({
   onChangeUiMode,
 }: ProfileSettingsPanelProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>('basic');
+
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && window.innerWidth < 1024) {
+        onToggleOpen();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onToggleOpen]);
 
   const materials: MaterialType[] = ['PLA', 'PETG', 'ABS', 'TPU', 'PLA-CF', 'ASA', 'PA-CF'];
   const nozzleSizes = [0.2, 0.4, 0.6, 0.8];
@@ -158,25 +169,25 @@ export function ProfileSettingsPanel({
         <div
           onClick={onToggleOpen}
           aria-hidden="true"
-          className="lg:hidden absolute inset-0 z-30 bg-slate-950/35 backdrop-blur-[1px]"
+          className="lg:hidden absolute inset-0 z-30 bg-slate-950/40 backdrop-blur-[2px] studio-backdrop-reveal"
         />
       )}
       <aside
-        className={`transition-all duration-200 ${
+        className={`transition-[width] duration-200 ${
           isOpen
-            ? 'absolute inset-y-0 left-0 z-40 w-[min(352px,calc(100vw-16px))] lg:relative lg:inset-auto lg:z-20 lg:w-[328px] xl:w-[352px] lg:shrink-0 h-full'
+            ? 'absolute inset-y-0 left-0 z-40 w-[min(352px,calc(100vw-16px))] lg:relative lg:inset-auto lg:z-20 lg:w-[328px] xl:w-[352px] lg:shrink-0 h-full studio-drawer-reveal lg:animate-none'
             : 'absolute top-2.5 left-2.5 z-30 w-11 lg:relative lg:top-auto lg:left-auto lg:z-20 lg:w-12 lg:shrink-0 lg:h-full'
         }`}
       >
         {!isOpen ? (
           /* Collapsed Vertical Studio Dock */
-          <div className="w-11 lg:w-12 lg:h-full rounded-2xl lg:rounded-none glass-panel lg:border-y-0 lg:border-l-0 lg:border-r py-2 px-1.5 flex flex-col items-center gap-1.5">
+          <div className="w-11 lg:w-12 lg:h-full rounded-2xl lg:rounded-none glass-panel lg:border-y-0 lg:border-l-0 lg:border-r py-1.5 lg:py-2 px-1.5 flex flex-col items-center gap-1.5">
             <button
               type="button"
               data-testid="toggle-profile-panel-btn"
               onClick={onToggleOpen}
               aria-label="Mở bảng thông số cắt lớp"
-              className="w-8 h-8 rounded-xl studio-gold-badge hover:opacity-90 flex items-center justify-center transition-all cursor-pointer"
+              className="w-9 h-9 lg:w-8 lg:h-8 rounded-xl studio-gold-badge hover:opacity-90 flex items-center justify-center transition-colors cursor-pointer"
               title="Mở bảng thông số in 3D"
             >
               <IconChevronRight size={14} />

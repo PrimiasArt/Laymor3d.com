@@ -228,7 +228,7 @@ export function SimulatorHeader({
               top: `${studioMenuPos.top}px`,
               left: `${studioMenuPos.left}px`,
             }}
-            className="fixed w-[min(336px,calc(100vw-24px))] max-h-[calc(100dvh-72px)] overflow-y-auto rounded-2xl studio-popover p-3 space-y-1.5 z-[220]"
+            className="fixed w-[min(336px,calc(100vw-24px))] max-h-[calc(100dvh-72px)] overflow-y-auto rounded-2xl studio-popover studio-popover-reveal p-3 space-y-1.5 z-[220]"
           >
             <div className="px-1.5 pb-2 border-b studio-border flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase tracking-widest studio-text-muted">

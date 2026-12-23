@@ -18,6 +18,19 @@
   --laymor-sky: #3FA9F5;
   --laymor-navy: #0F2942;
 
+  /* Unified Semantic Tokens (Shared Vocabulary with /3dsim) */
+  --brand-primary: #1A75FF;
+  --brand-primary-hover: #1463DB;
+  --brand-accent: #3FA9F5;
+  --surface-base: #F8FAFC;
+  --surface-elevated: rgba(255, 255, 255, 0.94);
+  --surface-card: #FFFFFF;
+  --surface-muted: #F1F5F9;
+  --surface-popover: rgba(255, 255, 255, 0.98);
+  --border-subtle: rgba(203, 213, 225, 0.85);
+  --border-brand: rgba(26, 117, 255, 0.35);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+
   /* Light Mode Defaults */
   --background: #F8FAFC;
   --background-secondary: #EEF3F9;
@@ -67,6 +80,16 @@
     --background: #0B1120;
     --background-secondary: #111827;
     --foreground: #F8FAFC;
+    --brand-primary: #1A75FF;
+    --brand-primary-hover: #2D82FF;
+    --brand-accent: #3FA9F5;
+    --surface-base: #0B1120;
+    --surface-elevated: rgba(15, 23, 42, 0.92);
+    --surface-card: rgba(15, 23, 42, 0.90);
+    --surface-muted: rgba(30, 41, 59, 0.78);
+    --surface-popover: rgba(15, 23, 42, 0.97);
+    --border-subtle: rgba(51, 65, 85, 0.85);
+    --border-brand: rgba(63, 169, 245, 0.42);
     --page-radial: radial-gradient(ellipse 110% 90% at 50% -10%, #0F2942 0%, #0B162C 34%, #0B1120 70%, #070B14 100%);
     --glow-1: rgba(26, 117, 255, 0.16);
     --glow-2: rgba(63, 169, 245, 0.14);
@@ -108,6 +131,16 @@
   --background: #F8FAFC;
   --background-secondary: #EEF3F9;
   --foreground: #0F172A;
+  --brand-primary: #1A75FF;
+  --brand-primary-hover: #1463DB;
+  --brand-accent: #3FA9F5;
+  --surface-base: #F8FAFC;
+  --surface-elevated: rgba(255, 255, 255, 0.94);
+  --surface-card: #FFFFFF;
+  --surface-muted: #F1F5F9;
+  --surface-popover: rgba(255, 255, 255, 0.98);
+  --border-subtle: rgba(203, 213, 225, 0.85);
+  --border-brand: rgba(26, 117, 255, 0.35);
   --page-radial: radial-gradient(ellipse 110% 90% at 50% -10%, #E0F2FE 0%, #EFF6FF 28%, #F8FAFC 62%, #F1F5F9 100%);
   --glow-1: rgba(26, 117, 255, 0.11);
   --glow-2: rgba(63, 169, 245, 0.12);
@@ -141,6 +174,16 @@
   --background: #0B1120;
   --background-secondary: #111827;
   --foreground: #F8FAFC;
+  --brand-primary: #1A75FF;
+  --brand-primary-hover: #2D82FF;
+  --brand-accent: #3FA9F5;
+  --surface-base: #0B1120;
+  --surface-elevated: rgba(15, 23, 42, 0.92);
+  --surface-card: rgba(15, 23, 42, 0.90);
+  --surface-muted: rgba(30, 41, 59, 0.78);
+  --surface-popover: rgba(15, 23, 42, 0.97);
+  --border-subtle: rgba(51, 65, 85, 0.85);
+  --border-brand: rgba(63, 169, 245, 0.42);
   --page-radial: radial-gradient(ellipse 110% 90% at 50% -10%, #0F2942 0%, #0B162C 34%, #0B1120 70%, #070B14 100%);
   --glow-1: rgba(26, 117, 255, 0.16);
   --glow-2: rgba(63, 169, 245, 0.14);
@@ -227,9 +270,147 @@
   display: none;
 }
 
-/* Crisp Focus State */
-input:focus, button:focus-visible, select:focus, textarea:focus {
+/* Accessible Keyboard Focus Ring (Clean on Pointer Click, Crisp on Keyboard Tab) */
+input:focus:not(:focus-visible),
+button:focus:not(:focus-visible),
+select:focus:not(:focus-visible),
+textarea:focus:not(:focus-visible) {
   outline: none;
+}
+
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+/* Unified Surface & Card Primitives */
+.laymor-surface {
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--vision-shadow);
+}
+
+.laymor-card {
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--vision-shadow);
+  transition:
+    transform 0.26s var(--ease-out-expo),
+    border-color 0.22s ease,
+    box-shadow 0.26s var(--ease-out-expo),
+    background-color 0.22s ease;
+}
+
+.laymor-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--border-brand);
+  box-shadow: var(--vision-panel-shadow);
+}
+
+/* Studio Motion & Micro-interaction Keyframes */
+@keyframes laymor-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes laymor-menu-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes laymor-toast-slide-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -12px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes laymor-drawer-right {
+  from {
+    opacity: 0.6;
+    transform: translate3d(100%, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes laymor-drawer-left {
+  from {
+    opacity: 0.6;
+    transform: translate3d(-100%, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes laymor-backdrop-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes laymor-hero-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.animate-fadeIn {
+  animation: laymor-fade-in 0.28s var(--ease-out-expo) both;
+}
+
+.animate-menuReveal {
+  animation: laymor-menu-reveal 0.2s var(--ease-out-expo) both;
+}
+
+.animate-toastSlideIn {
+  animation: laymor-toast-slide-in 0.26s var(--ease-out-expo) both;
+}
+
+.animate-drawerRight {
+  animation: laymor-drawer-right 0.28s var(--ease-out-expo) both;
+}
+
+.animate-drawerLeft {
+  animation: laymor-drawer-left 0.28s var(--ease-out-expo) both;
+}
+
+.animate-backdropFade {
+  animation: laymor-backdrop-fade 0.2s ease-out both;
+}
+
+.animate-heroProgress {
+  transform-origin: left center;
+  animation: laymor-hero-progress 6s linear forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Spatial Glass Material Classes */

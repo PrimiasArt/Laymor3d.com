@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import {
   Sparkles,
   Printer,
@@ -21,7 +22,6 @@ import {
   Wrench,
   Check,
 } from '@/components/icons/MinimalIcons';
-import { ThreeCanvasViewer } from '@/modules/studio/ui/ThreeCanvasViewer';
 import { useModelViewer } from '@/modules/studio/hooks/useModelViewer';
 import { SAMPLE_PRINT_MODELS, SampleModelId } from '@/backend/domain/sample-models';
 import { LaymorLogo, LaymorRefTag } from '@/components/common/LaymorLogo';
@@ -30,6 +30,24 @@ import {
   LAYMOR_PRINTERS_CATALOG,
   LAYMOR_FILAMENTS_CATALOG,
 } from '@/backend/domain/laymor-catalog';
+
+const LazyThreeCanvasViewer = dynamic(
+  () =>
+    import('@/modules/studio/ui/ThreeCanvasViewer').then((mod) => mod.ThreeCanvasViewer),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-slate-900 text-slate-400">
+        <div className="w-10 h-10 rounded-2xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center animate-pulse">
+          <Box className="w-5 h-5 text-[#3FA9F5]" />
+        </div>
+        <span className="text-xs font-mono text-slate-400">
+          Đang khởi tạo buồng xem 3D WebGL...
+        </span>
+      </div>
+    ),
+  }
+);
 
 const ABOUT_PILLARS = [
   {
@@ -84,6 +102,30 @@ export default function HomePage() {
     'printers'
   );
 
+  // Lazy-mount WebGL 3D Viewer khi cuộn gần tới khu vực AI Studio
+  const aiStudioSectionRef = useRef<HTMLElement | null>(null);
+  const [shouldMount3D, setShouldMount3D] = useState(false);
+  const touchStartXRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const el = aiStudioSectionRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setShouldMount3D(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setShouldMount3D(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '320px 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   const {
     options: viewerOptions,
     toggleAutoRotate,
@@ -115,58 +157,81 @@ export default function HomePage() {
     setActiveSlideIndex((prev) => (prev + 1) % HERO_SLIDE_BANNERS.length);
   };
 
+  const handleHeroTouchStart = (e: React.TouchEvent) => {
+    touchStartXRef.current = e.touches[0]?.clientX ?? null;
+  };
+
+  const handleHeroTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartXRef.current === null) return;
+    const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current;
+    const deltaX = endX - touchStartXRef.current;
+    touchStartXRef.current = null;
+    if (Math.abs(deltaX) > 44) {
+      if (deltaX < 0) handleNextSlide();
+      else handlePrevSlide();
+    }
+  };
+
+  const heroServiceTabs = [
+    { idx: 0, label: 'Máy in 3D', icon: Printer },
+    { idx: 1, label: 'Nhựa in 3D', icon: Layers },
+    { idx: 2, label: 'Mô hình & File 3D', icon: Box },
+    { idx: 3, label: 'Mô phỏng in 3D', icon: Cpu },
+    { idx: 4, label: 'Showroom Thủ Đức', icon: MapPin },
+  ];
+
   return (
     <div className="space-y-16">
       {/* =====================================================================
           PHẦN 1: HERO SLIDER 5 BANNER THEO TỪNG DỊCH VỤ (TRANG 1 PDF)
-          1. Máy in | 2. Nhựa | 3. Mô hình và file mô hình | 4. Mô phỏng in 3D | 5. Showroom
-          Mỗi banner kèm nút "MUA NGAY" link tới trang sản phẩm tương ứng
+          Hỗ trợ chuyển cảnh mượt, thanh tiến trình 6s & thao tác vuốt ngang trên di động
          ===================================================================== */}
       <section
         data-force-dark="true"
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
-        className="relative rounded-[32px] overflow-hidden bg-gradient-to-br from-[#0B1120] via-[#0F2942] to-[#0F172A] text-white shadow-[0_24px_60px_rgba(15,23,42,0.22)] border border-slate-800"
+        onTouchStart={handleHeroTouchStart}
+        onTouchEnd={handleHeroTouchEnd}
+        className="relative rounded-[28px] sm:rounded-[32px] overflow-hidden bg-gradient-to-br from-[#0B1120] via-[#0F2942] to-[#0F172A] text-white shadow-[0_24px_60px_rgba(15,23,42,0.22)] border border-slate-800/90"
       >
         {/* Ánh sáng studio nền */}
         <div className="absolute -top-24 right-1/4 w-[520px] h-[520px] rounded-full bg-[#3FA9F5]/15 blur-[130px] pointer-events-none" />
         <div className="absolute bottom-0 right-10 w-[420px] h-[420px] rounded-full bg-amber-500/10 blur-[120px] pointer-events-none" />
 
         {/* Thanh chọn nhanh 5 Dịch Vụ trên đầu Banner */}
-        <div className="relative z-20 border-b border-white/10 bg-black/25 backdrop-blur-md px-4 sm:px-8 py-3 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
-          <div className="flex items-center gap-2">
-            {[
-              { idx: 0, label: '1. Máy in' },
-              { idx: 1, label: '2. Nhựa' },
-              { idx: 2, label: '3. Mô hình & File mô hình' },
-              { idx: 3, label: '4. Mô phỏng in 3D' },
-              { idx: 4, label: '5. Showroom' },
-            ].map((tab) => {
+        <div className="relative z-20 border-b border-white/10 bg-black/25 backdrop-blur-md px-3 sm:px-8 py-3 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {heroServiceTabs.map((tab) => {
               const isActive = activeSlideIndex === tab.idx;
+              const TabIcon = tab.icon;
               return (
                 <button
                   key={tab.idx}
                   type="button"
                   onClick={() => setActiveSlideIndex(tab.idx)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
                     isActive
-                      ? 'bg-[#1A75FF] text-white shadow-sm'
-                      : 'bg-white/5 hover:bg-white/15 text-slate-300'
+                      ? 'bg-[#1A75FF] text-white shadow-[0_4px_14px_rgba(26,117,255,0.45)]'
+                      : 'bg-white/5 hover:bg-white/15 text-slate-300 hover:text-white'
                   }`}
                 >
-                  {tab.label}
+                  <TabIcon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{tab.label}</span>
                 </button>
               );
             })}
           </div>
 
-          <span className="hidden md:inline-block text-[11px] font-mono text-sky-300 shrink-0">
-            Slide {activeSlideIndex + 1} / 5
+          <span className="hidden md:inline-block text-[11px] font-mono text-sky-300/90 shrink-0">
+            0{activeSlideIndex + 1} / 05
           </span>
         </div>
 
-        {/* Nội dung chính của Banner hiện tại */}
-        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center px-6 sm:px-12 py-12 sm:py-16 min-h-[460px]">
+        {/* Nội dung chính của Banner hiện tại (Chuyển mượt qua animate-fadeIn theo key) */}
+        <div
+          key={activeSlideIndex}
+          className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center px-5 sm:px-12 py-10 sm:py-14 min-h-[450px] animate-fadeIn"
+        >
           {/* Cột trái: Thông điệp & Nút "MUA NGAY" (7 cols) */}
           <div className="lg:col-span-7 space-y-6">
             <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 text-sky-300 text-xs font-bold tracking-wider uppercase">
@@ -394,7 +459,7 @@ export default function HomePage() {
             <ChevronLeft className="w-4 h-4" />
           </button>
 
-          {/* 5 vạch ngang (— — — — —) giống hệt hình Trang 1 PDF */}
+          {/* 5 vạch ngang kèm tiến trình tự động 6 giây */}
           <div className="flex items-center gap-2.5">
             {HERO_SLIDE_BANNERS.map((b, idx) => {
               const active = idx === activeSlideIndex;
@@ -404,12 +469,19 @@ export default function HomePage() {
                   type="button"
                   onClick={() => setActiveSlideIndex(idx)}
                   aria-label={`Banner ${idx + 1}`}
-                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                    active
-                      ? 'w-10 bg-white shadow-[0_0_10px_rgba(255,255,255,0.9)]'
-                      : 'w-6 bg-white/35 hover:bg-white/60'
+                  className={`relative h-1.5 rounded-full overflow-hidden transition-[width,background-color] duration-300 cursor-pointer ${
+                    active ? 'w-12 bg-white/30' : 'w-6 bg-white/25 hover:bg-white/50'
                   }`}
-                />
+                >
+                  {active && (
+                    <span
+                      key={`${activeSlideIndex}-${isPaused ? 'paused' : 'play'}`}
+                      className={`block h-full w-full bg-white rounded-full ${
+                        isPaused ? '' : 'animate-heroProgress'
+                      }`}
+                    />
+                  )}
+                </button>
               );
             })}
           </div>
@@ -441,32 +513,39 @@ export default function HomePage() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
           {ABOUT_PILLARS.map((item) => {
             const Icon = item.icon;
             return (
               <Link
                 key={item.id}
                 href={item.href}
-                className="group rounded-[32px] bg-[#E2E8F0]/75 hover:bg-white p-7 border border-slate-200/90 hover:border-[#3FA9F5] shadow-xs hover:shadow-xl transition-all duration-300 flex flex-col items-center text-center justify-between gap-5 hover:-translate-y-1"
+                className="group relative overflow-hidden rounded-[28px] laymor-card p-6 sm:p-7 flex flex-col items-center text-center justify-between gap-5"
               >
-                <div className="space-y-4 flex flex-col items-center">
+                <div
+                  className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${item.accent} opacity-80 group-hover:opacity-100 transition-opacity`}
+                />
+                <div className="space-y-3.5 flex flex-col items-center pt-1">
                   <div
-                    className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${item.accent} text-white flex items-center justify-center shadow-md group-hover:scale-110 transition-transform`}
+                    className={`w-15 h-15 rounded-2xl bg-gradient-to-br ${item.accent} text-white flex items-center justify-center shadow-md group-hover:scale-108 transition-transform duration-300`}
                   >
-                    <Icon className="w-8 h-8" />
+                    <Icon className="w-7 h-7" />
                   </div>
 
-                  <h3 className="text-lg sm:text-xl font-black tracking-wide text-slate-900 uppercase group-hover:text-[#1A75FF] transition-colors">
+                  <h3 className="text-lg sm:text-xl font-black tracking-wide text-slate-900 dark:text-slate-100 uppercase group-hover:text-[#1A75FF] dark:group-hover:text-[#3FA9F5] transition-colors">
                     {item.title}
                   </h3>
 
-                  <p className="text-sm sm:text-base font-medium text-slate-800 leading-relaxed">
+                  <p className="text-sm font-semibold text-slate-700 dark:text-slate-200 leading-relaxed">
                     {item.description}
+                  </p>
+
+                  <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    {item.detail}
                   </p>
                 </div>
 
-                <div className="pt-3 border-t border-slate-300/70 w-full flex items-center justify-center gap-1.5 text-xs font-bold text-[#1D4ED8]">
+                <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800 w-full flex items-center justify-center gap-1.5 text-xs font-bold text-[#1D4ED8] dark:text-[#3FA9F5]">
                   <span>Khám phá ngay</span>
                   <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
                 </div>
@@ -483,8 +562,9 @@ export default function HomePage() {
           Nút "Trải nghiệm ->" dẫn đến trang AI tools
          ===================================================================== */}
       <section
+        ref={aiStudioSectionRef}
         data-force-dark="true"
-        className="rounded-[36px] bg-gradient-to-br from-[#0B0F17] via-[#111827] to-[#0F2942] text-white p-6 sm:p-10 shadow-[0_24px_60px_rgba(15,23,42,0.18)] border border-slate-800 space-y-8"
+        className="rounded-[32px] sm:rounded-[36px] bg-gradient-to-br from-[#0B0F17] via-[#111827] to-[#0F2942] text-white p-5 sm:p-10 shadow-[0_24px_60px_rgba(15,23,42,0.18)] border border-slate-800 space-y-8"
       >
         {/* Thanh chuyển đổi 2 công cụ AI ở đỉnh khung (Giống mẫu Meshy Trang 7 PDF) */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 border-b border-slate-800 pb-6">
@@ -566,9 +646,10 @@ export default function HomePage() {
                 <div className="pt-2">
                   <Link
                     href="/studio"
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-2xl bg-gradient-to-r from-[#3FA9F5] to-[#1A75FF] hover:from-[#1A75FF] hover:to-[#1D4ED8] text-white font-black text-sm shadow-[0_10px_25px_rgba(63,169,245,0.35)] transition-all active:scale-95"
+                    className="group w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-2xl bg-gradient-to-r from-[#3FA9F5] to-[#1A75FF] hover:from-[#1A75FF] hover:to-[#1D4ED8] text-white font-black text-sm shadow-[0_10px_25px_rgba(63,169,245,0.35)] transition-all active:scale-95"
                   >
-                    <span>Trải nghiệm -&gt;</span>
+                    <span>Trải nghiệm ngay</span>
+                    <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                   </Link>
                 </div>
               </>
@@ -606,9 +687,10 @@ export default function HomePage() {
                 <div className="pt-2">
                   <a
                     href="/3dsim"
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-2xl bg-gradient-to-r from-[#3FA9F5] to-[#1A75FF] hover:from-[#1A75FF] hover:to-[#1D4ED8] text-white font-black text-sm shadow-[0_10px_25px_rgba(63,169,245,0.35)] transition-all active:scale-95"
+                    className="group w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-2xl bg-gradient-to-r from-[#3FA9F5] to-[#1A75FF] hover:from-[#1A75FF] hover:to-[#1D4ED8] text-white font-black text-sm shadow-[0_10px_25px_rgba(63,169,245,0.35)] transition-all active:scale-95"
                   >
-                    <span>Trải nghiệm -&gt;</span>
+                    <span>Trải nghiệm ngay</span>
+                    <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                   </a>
                 </div>
               </>
@@ -650,21 +732,28 @@ export default function HomePage() {
                 </div>
               </div>
 
-              {/* Khung Canvas 3D */}
-              <div className="relative h-[360px] sm:h-[400px] bg-slate-900">
-                <ThreeCanvasViewer
-                  options={viewerOptions}
-                  sampleModelId={selectedModelId}
-                  dimensionsMm={selectedModel.defaultDimensionsMm}
-                  supportConfig={{
-                    enabled: activeAiToolTab === 'simulator',
-                    type: 'tree',
-                    overhangThresholdDegrees: 45,
-                    supportDensityPercent: 15,
-                    interfaceLayers: 3,
-                  }}
-                  className="w-full h-full"
-                />
+              {/* Khung Canvas 3D (Lazy-mount khi cuộn tới để tối ưu tốc độ tải trang chủ) */}
+              <div className="relative h-[340px] sm:h-[400px] bg-slate-900">
+                {shouldMount3D ? (
+                  <LazyThreeCanvasViewer
+                    options={viewerOptions}
+                    sampleModelId={selectedModelId}
+                    dimensionsMm={selectedModel.defaultDimensionsMm}
+                    supportConfig={{
+                      enabled: activeAiToolTab === 'simulator',
+                      type: 'tree',
+                      overhangThresholdDegrees: 45,
+                      supportDensityPercent: 15,
+                      interfaceLayers: 3,
+                    }}
+                    className="w-full h-full"
+                  />
+                ) : (
+                  <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-slate-400">
+                    <Box className="w-8 h-8 text-[#3FA9F5]" />
+                    <span className="text-xs font-mono">Khung xem 3D sẵn sàng khi cuộn tới</span>
+                  </div>
+                )}
 
                 {/* Thanh công cụ nổi trong cửa sổ preview */}
                 <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between p-2.5 rounded-2xl bg-slate-950/85 backdrop-blur-md border border-slate-800 text-xs">
@@ -771,41 +860,43 @@ export default function HomePage() {
             {LAYMOR_PRINTERS_CATALOG.slice(0, 8).map((printer) => (
               <div
                 key={printer.id}
-                className="rounded-3xl bg-white border border-slate-200/90 hover:border-[#3FA9F5] p-5 shadow-xs hover:shadow-lg transition-all flex flex-col justify-between gap-4"
+                className="group rounded-3xl laymor-card p-5 flex flex-col justify-between gap-4"
               >
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#1D4ED8]">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#1D4ED8] dark:text-[#3FA9F5]">
                       {printer.brand}
                     </span>
                     {printer.refTag && <LaymorRefTag type={printer.refTag} size="xs" />}
                   </div>
 
-                  {/* Khung hình minh họa máy in */}
-                  <div className="h-40 rounded-2xl bg-slate-100 border border-slate-200/70 flex flex-col items-center justify-center p-4 relative">
-                    <div className="w-16 h-16 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-center">
-                      <Printer className="w-8 h-8 text-[#1A75FF]" />
+                  {/* Khung hình minh họa máy in Studio */}
+                  <div className="h-40 rounded-2xl bg-gradient-to-b from-slate-100 to-slate-200/60 dark:from-slate-800/90 dark:to-slate-900/90 border border-slate-200/70 dark:border-slate-700/70 flex flex-col items-center justify-center p-4 relative overflow-hidden">
+                    <div className="w-16 h-16 rounded-2xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 shadow-sm flex items-center justify-center group-hover:scale-105 transition-transform duration-300">
+                      <Printer className="w-8 h-8 text-[#1A75FF] dark:text-[#3FA9F5]" />
                     </div>
-                    <span className="mt-2 text-xs font-black text-slate-900">
+                    <span className="mt-2 text-xs font-black text-slate-900 dark:text-slate-100">
                       {printer.modelCode}
                     </span>
-                    <span className="text-[10px] text-slate-500 font-mono">
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
                       Khổ in: {printer.buildVolumeMm}
                     </span>
                   </div>
 
                   <div>
-                    <h3 className="text-sm font-extrabold text-slate-900 line-clamp-1">
+                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100 line-clamp-1 group-hover:text-[#1A75FF] dark:group-hover:text-[#3FA9F5] transition-colors">
                       {printer.name}
                     </h3>
-                    <p className="text-xs text-slate-500 line-clamp-2 mt-1">{printer.subtitle}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 mt-1">
+                      {printer.subtitle}
+                    </p>
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
                   <div>
                     <div className="text-[10px] text-slate-400">Giá niêm yết</div>
-                    <div className="text-sm font-black text-[#1D4ED8] font-mono">
+                    <div className="text-sm font-black text-[#1D4ED8] dark:text-[#3FA9F5] font-mono">
                       {printer.priceVnd.toLocaleString('vi-VN')} đ
                     </div>
                   </div>
@@ -813,7 +904,7 @@ export default function HomePage() {
                     href={`/shop?category=printers&brand=${encodeURIComponent(
                       printer.brand
                     )}&model=${encodeURIComponent(printer.modelCode)}`}
-                    className="px-4 py-2 rounded-full bg-[#1A75FF] hover:bg-[#1D4ED8] text-white text-xs font-bold transition"
+                    className="px-4 py-2 rounded-full bg-[#1A75FF] hover:bg-[#1D4ED8] text-white text-xs font-bold transition-colors"
                   >
                     MUA NGAY
                   </Link>
@@ -828,45 +919,45 @@ export default function HomePage() {
             {LAYMOR_FILAMENTS_CATALOG.map((fil) => (
               <div
                 key={fil.id}
-                className="rounded-3xl bg-white border border-slate-200/90 hover:border-[#3FA9F5] p-5 shadow-xs hover:shadow-lg transition-all flex flex-col justify-between gap-4"
+                className="group rounded-3xl laymor-card p-5 flex flex-col justify-between gap-4"
               >
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#1D4ED8]">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#1D4ED8] dark:text-[#3FA9F5]">
                       {fil.brand}
                     </span>
                     {fil.refTag && <LaymorRefTag type={fil.refTag} size="xs" />}
                   </div>
 
-                  <div className="h-36 rounded-2xl bg-slate-100 border border-slate-200/70 flex flex-col items-center justify-center p-4">
+                  <div className="h-36 rounded-2xl bg-gradient-to-b from-slate-100 to-slate-200/60 dark:from-slate-800/90 dark:to-slate-900/90 border border-slate-200/70 dark:border-slate-700/70 flex flex-col items-center justify-center p-4">
                     <div
-                      className="w-16 h-16 rounded-full border-8 border-white shadow-md flex items-center justify-center"
+                      className="w-16 h-16 rounded-full border-8 border-white dark:border-slate-900 shadow-md flex items-center justify-center group-hover:scale-105 transition-transform duration-300"
                       style={{ backgroundColor: fil.colorHex }}
                     >
-                      <div className="w-4 h-4 rounded-full bg-slate-200" />
+                      <div className="w-4 h-4 rounded-full bg-slate-200 dark:bg-slate-800" />
                     </div>
-                    <span className="mt-2 text-[11px] font-bold text-slate-700">
+                    <span className="mt-2 text-[11px] font-bold text-slate-700 dark:text-slate-300">
                       {fil.colorName}
                     </span>
                   </div>
 
                   <div>
-                    <h3 className="text-sm font-extrabold text-slate-900 line-clamp-1">
+                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100 line-clamp-1">
                       {fil.name}
                     </h3>
-                    <p className="text-xs text-slate-500 mt-1">
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                       Nhiệt độ in: {fil.nozzleTemp} • Bàn: {fil.bedTemp}
                     </p>
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-                  <div className="text-sm font-black text-[#1D4ED8] font-mono">
+                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                  <div className="text-sm font-black text-[#1D4ED8] dark:text-[#3FA9F5] font-mono">
                     {fil.priceVnd.toLocaleString('vi-VN')} đ
                   </div>
                   <Link
                     href={`/shop?category=filaments&brand=${encodeURIComponent(fil.brand)}`}
-                    className="px-4 py-2 rounded-full bg-[#1A75FF] hover:bg-[#1D4ED8] text-white text-xs font-bold transition"
+                    className="px-4 py-2 rounded-full bg-[#1A75FF] hover:bg-[#1D4ED8] text-white text-xs font-bold transition-colors"
                   >
                     MUA NGAY
                   </Link>
@@ -918,9 +1009,10 @@ export default function HomePage() {
               </p>
               <Link
                 href="/about#showroom"
-                className="px-6 py-3 rounded-full bg-white text-[#0F2942] font-extrabold text-xs uppercase tracking-wider shadow-md hover:bg-sky-50 transition"
+                className="group inline-flex items-center gap-2 px-6 py-3 rounded-full bg-white text-[#0F2942] font-extrabold text-xs uppercase tracking-wider shadow-md hover:bg-sky-50 transition-colors"
               >
-                Xem Chi Tiết Showroom -&gt;
+                <span>Xem Chi Tiết Showroom</span>
+                <ArrowRight className="w-3.5 h-3.5 text-[#1A75FF] group-hover:translate-x-1 transition-transform" />
               </Link>
             </div>
           </div>

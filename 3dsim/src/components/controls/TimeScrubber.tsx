@@ -145,12 +145,14 @@ export function TimeScrubber({
           </button>
         </div>
 
-        {/* Center: Live Print Time & Filament Readout */}
-        <div className="hidden sm:flex items-center gap-2.5 text-[11px] studio-card px-2.5 py-1 rounded-xl">
+        {/* Center: Live Print Time & Filament Readout (Compact on Mobile, Full on sm+) */}
+        <div className="flex items-center gap-2 sm:gap-2.5 text-[10px] sm:text-[11px] studio-card px-2 sm:px-2.5 py-1 rounded-xl shrink-0">
           <div className="flex items-center gap-1 studio-text-secondary">
             <span className="hidden md:inline">Thời gian:</span>
             <strong className="studio-text-primary font-mono">{formatPrintTime(state.elapsedTimeSec)}</strong>
-            <span className="studio-text-muted font-mono">/ {formatPrintTime(state.totalTimeSec)}</span>
+            <span className="hidden sm:inline studio-text-muted font-mono">
+              / {formatPrintTime(state.totalTimeSec)}
+            </span>
           </div>
 
           <div className="w-[1px] h-3.5 bg-[var(--border-hairline)]" />
@@ -158,32 +160,54 @@ export function TimeScrubber({
           <div className="flex items-center gap-1 studio-text-secondary">
             <span className="hidden md:inline">Nhựa:</span>
             <strong className="studio-text-primary font-mono">{state.filamentUsedGrams.toFixed(1)}g</strong>
-            <span className="studio-text-muted font-mono">/ {state.totalFilamentGrams.toFixed(1)}g</span>
+            <span className="hidden sm:inline studio-text-muted font-mono">
+              / {state.totalFilamentGrams.toFixed(1)}g
+            </span>
           </div>
         </div>
 
-        {/* Right: Speed Multipliers & Instant Finish */}
-        <div className="flex items-center gap-0.5 p-0.5 rounded-xl overflow-x-auto no-scrollbar max-w-full">
-          {speeds.map((s) => (
-            <button
-              type="button"
-              key={s}
-              onClick={() => onSetSpeed(s)}
-              className={`px-1.5 py-1 rounded-lg text-[10px] sm:text-[11px] font-mono transition-all cursor-pointer shrink-0 ${
-                state.playbackSpeed === s
-                  ? 'studio-pill-active'
-                  : 'studio-pill-inactive font-medium'
-              }`}
-              title={`Tốc độ mô phỏng ${s}x`}
+        {/* Right: Speed Multipliers (Compact Select on <lg, Full Segmented Pills on lg+) & Instant Finish */}
+        <div className="flex items-center gap-1 shrink-0 ml-auto sm:ml-0">
+          {/* Mobile & Tablet Compact Speed Selector (Zero Multi-Line Wrapping) */}
+          <label className="lg:hidden inline-flex items-center gap-1 px-2 py-1 rounded-lg studio-card text-[11px] font-mono studio-text-primary">
+            <span className="studio-text-muted text-[10px]">Tốc:</span>
+            <select
+              aria-label="Tốc độ mô phỏng"
+              value={state.playbackSpeed}
+              onChange={(e) => onSetSpeed(Number(e.target.value) as PlaybackSpeed)}
+              className="bg-transparent font-bold studio-text-primary focus:outline-none cursor-pointer"
             >
-              {s}x
-            </button>
-          ))}
+              {speeds.map((s) => (
+                <option key={s} value={s}>
+                  {s}x
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {/* Desktop Full Speed Multipliers */}
+          <div className="hidden lg:flex items-center gap-0.5 p-0.5 rounded-xl">
+            {speeds.map((s) => (
+              <button
+                type="button"
+                key={s}
+                onClick={() => onSetSpeed(s)}
+                className={`px-1.5 py-1 rounded-lg text-[11px] font-mono transition-colors cursor-pointer shrink-0 ${
+                  state.playbackSpeed === s
+                    ? 'studio-pill-active'
+                    : 'studio-pill-inactive font-medium'
+                }`}
+                title={`Tốc độ mô phỏng ${s}x`}
+              >
+                {s}x
+              </button>
+            ))}
+          </div>
 
           <button
             type="button"
             onClick={onInstantFinish}
-            className={`px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-mono font-semibold transition-all cursor-pointer shrink-0 ${
+            className={`px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-mono font-semibold transition-colors cursor-pointer shrink-0 ${
               state.isCompleted ? 'studio-pill-active' : 'studio-pill-inactive'
             }`}
             title="Tua tới 100% thành phẩm"

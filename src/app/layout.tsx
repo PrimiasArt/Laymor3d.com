@@ -36,11 +36,11 @@ export default function RootLayout({
       <body
         className={`${plusJakartaSans.className} min-h-dvh overflow-x-hidden flex flex-col bg-[var(--background)] [background-image:var(--page-radial)] text-[var(--vision-text-primary)] relative selection:bg-[#3FA9F5]/25 selection:text-[var(--vision-text-primary)] transition-colors duration-300`}
       >
-        {/* Subtle Ambient Spatial Glow Behind Everything */}
-        <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
-          <div className="absolute top-[-10%] left-[15%] w-[680px] h-[540px] rounded-full bg-[var(--glow-1)] blur-[140px] pointer-events-none" />
-          <div className="absolute top-[35%] right-[10%] w-[580px] h-[480px] rounded-full bg-[var(--glow-2)] blur-[150px] pointer-events-none" />
-          <div className="absolute bottom-[-10%] left-[30%] w-[520px] h-[440px] rounded-full bg-[var(--glow-warm)] blur-[140px] pointer-events-none" />
+        {/* Subtle Ambient Spatial Glow Behind Everything (Desktop GPU Layer; Mobile uses lightweight --page-radial) */}
+        <div aria-hidden="true" className="hidden md:block fixed inset-0 pointer-events-none overflow-hidden z-0 transform-gpu">
+          <div className="absolute top-[-10%] left-[15%] w-[640px] h-[500px] rounded-full bg-[var(--glow-1)] blur-[120px] pointer-events-none" />
+          <div className="absolute top-[35%] right-[10%] w-[540px] h-[440px] rounded-full bg-[var(--glow-2)] blur-[130px] pointer-events-none" />
+          <div className="absolute bottom-[-10%] left-[30%] w-[480px] h-[400px] rounded-full bg-[var(--glow-warm)] blur-[120px] pointer-events-none" />
         </div>
 
         <div className="relative z-10 flex flex-col min-h-dvh overflow-x-hidden w-full">

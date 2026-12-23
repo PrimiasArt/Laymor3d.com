@@ -29,6 +29,7 @@ import {
   ChevronRight,
   Sliders,
   Trash2,
+  X,
 } from '@/components/icons/MinimalIcons';
 
 type LaymorShopTab = 'printers' | 'filaments' | 'accessories' | 'models' | 'services';
@@ -59,6 +60,21 @@ function ShopInner() {
   const [selectedAccessoryTypes, setSelectedAccessoryTypes] = useState<string[]>([]);
   const [localSearch, setLocalSearch] = useState('');
   const [sortBy, setSortBy] = useState<'relevance' | 'price_asc' | 'price_desc'>('relevance');
+  const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isMobileFilterOpen || typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsMobileFilterOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isMobileFilterOpen]);
 
   // State cho Service Order Modal
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
@@ -221,12 +237,173 @@ function ShopInner() {
     selectedModelCheckboxes.length +
     selectedAccessoryTypes.length;
 
+  const currentItemsCount =
+    activeCatalogTab === 'printers'
+      ? filteredPrinters.length
+      : activeCatalogTab === 'filaments'
+      ? filteredFilaments.length
+      : filteredAccessories.length;
+
+  const renderFilterSections = () => (
+    <div className="space-y-6">
+      {/* Filter Header */}
+      <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100">
+          <Sliders className="w-4 h-4 text-[#1A75FF] dark:text-[#3FA9F5]" />
+          <span>Bộ lọc</span>
+          {activeFilterCount > 0 && (
+            <span className="px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-500/20 text-[#1D4ED8] dark:text-[#3FA9F5] text-[11px] font-mono">
+              {activeFilterCount}
+            </span>
+          )}
+        </div>
+        {activeFilterCount > 0 && (
+          <button
+            type="button"
+            onClick={clearAllFilters}
+            className="px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition-colors cursor-pointer flex items-center gap-1"
+            title="Xóa toàn bộ bộ lọc"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Đặt lại</span>
+          </button>
+        )}
+      </div>
+
+      {/* Cây thư mục Chọn Hãng */}
+      <div className="space-y-1.5">
+        <div className="text-xs font-extrabold uppercase tracking-wider text-slate-900 dark:text-slate-200 mb-2">
+          Thương hiệu (Brand)
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setSelectedBrandFilter('all')}
+          className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs transition-colors cursor-pointer ${
+            selectedBrandFilter === 'all'
+              ? 'bg-[#1A75FF] text-white font-bold shadow-xs'
+              : 'bg-transparent text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-[#1A75FF] font-medium'
+          }`}
+        >
+          <span>Tất cả thương hiệu</span>
+          <ChevronRight className="w-3.5 h-3.5" />
+        </button>
+
+        {activeCatalogTab === 'printers' &&
+          LAYMOR_PRINTER_BRANDS.map((b) => {
+            const active = selectedBrandFilter === b.name;
+            return (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => setSelectedBrandFilter(b.name)}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#1A75FF] text-white font-bold shadow-xs'
+                    : 'bg-transparent text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-[#1A75FF] font-medium'
+                }`}
+              >
+                <span>{b.name}</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            );
+          })}
+
+        {activeCatalogTab === 'filaments' &&
+          LAYMOR_FILAMENT_BRANDS.map((b) => {
+            const active = selectedBrandFilter === b.name;
+            return (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => setSelectedBrandFilter(b.name)}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#1A75FF] text-white font-bold shadow-xs'
+                    : 'bg-transparent text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-[#1A75FF] font-medium'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <span>{b.name}</span>
+                  {b.refTag && <LaymorRefTag type={b.refTag} size="xs" />}
+                </span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            );
+          })}
+      </div>
+
+      {/* Bộ lọc Checkbox Printer Model */}
+      <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+        <div className="text-xs font-extrabold text-slate-900 dark:text-slate-200">
+          Dòng máy (Printer Model)
+        </div>
+        <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+          {ALL_PRINTER_MODELS.map((modelCode) => {
+            const checked = selectedModelCheckboxes.includes(modelCode);
+            return (
+              <label
+                key={modelCode}
+                className="flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer select-none py-0.5"
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() => toggleModelCheckbox(modelCode)}
+                  className="w-4 h-4 rounded border-slate-300 text-[#1A75FF]"
+                />
+                <span>{modelCode}</span>
+              </label>
+            );
+          })}
+          <label className="flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer select-none py-0.5">
+            <input
+              type="checkbox"
+              checked={selectedModelCheckboxes.length === 0}
+              onChange={() => setSelectedModelCheckboxes([])}
+              className="w-4 h-4 rounded border-slate-300 text-[#1A75FF]"
+            />
+            <span>Tất cả dòng máy</span>
+          </label>
+        </div>
+      </div>
+
+      {/* Bộ lọc Accessories Type */}
+      {activeCatalogTab === 'accessories' && (
+        <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+          <div className="text-xs font-extrabold text-slate-900 dark:text-slate-200">
+            Nhóm linh kiện
+          </div>
+          <div className="space-y-2">
+            {ACCESSORY_TYPES.map((type) => {
+              const checked = selectedAccessoryTypes.includes(type);
+              return (
+                <label
+                  key={type}
+                  className="flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer select-none py-0.5"
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleAccessoryType(type)}
+                    className="w-4 h-4 rounded border-slate-300 text-[#1A75FF]"
+                  />
+                  <span>{type}</span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
   return (
-    <div className="space-y-8">
-      {/* Toast Notification */}
+    <div className="space-y-6 sm:space-y-8">
+      {/* Smooth Slide-In Toast Notification */}
       {shop.toastMessage && (
-        <div className="fixed top-20 right-6 z-50 animate-bounce">
-          <div className="flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-slate-900 border border-[#3FA9F5] text-white shadow-2xl text-xs font-semibold">
+        <div className="fixed top-20 right-4 sm:right-6 z-50 animate-toastSlideIn">
+          <div className="flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-slate-900/95 backdrop-blur-md border border-[#3FA9F5]/60 text-white shadow-2xl text-xs font-semibold">
             <CheckCircle2 className="w-4 h-4 text-[#3FA9F5] shrink-0" />
             <span>{shop.toastMessage}</span>
           </div>
@@ -234,94 +411,48 @@ function ShopInner() {
       )}
 
       {/* 1. TOP BAR CHỌN NHÓM DANH MỤC SHOP & NÚT GIỎ HÀNG */}
-      <div className="rounded-3xl bg-white border border-slate-200/90 p-5 sm:p-6 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setActiveCatalogTab('printers');
-              clearAllFilters();
-            }}
-            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition cursor-pointer ${
-              activeCatalogTab === 'printers'
-                ? 'bg-[#3FA9F5] text-white shadow-xs'
-                : 'bg-white hover:bg-slate-100 text-slate-800'
-            }`}
-          >
-            <Printer className="w-4 h-4" />
-            <span>Máy in 3D</span>
-            <ChevronRight className="w-3.5 h-3.5 opacity-80" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setActiveCatalogTab('filaments');
-              clearAllFilters();
-            }}
-            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition cursor-pointer ${
-              activeCatalogTab === 'filaments'
-                ? 'bg-[#3FA9F5] text-white shadow-xs'
-                : 'bg-white hover:bg-slate-100 text-slate-800'
-            }`}
-          >
-            <Layers className="w-4 h-4" />
-            <span>Nhựa in 3D</span>
-            <ChevronRight className="w-3.5 h-3.5 opacity-80" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setActiveCatalogTab('accessories');
-              clearAllFilters();
-            }}
-            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition cursor-pointer ${
-              activeCatalogTab === 'accessories'
-                ? 'bg-[#3FA9F5] text-white shadow-xs'
-                : 'bg-white hover:bg-slate-100 text-slate-800'
-            }`}
-          >
-            <Wrench className="w-4 h-4" />
-            <span>Linh kiện</span>
-            <LaymorRefTag type="coming_soon" size="xs" />
-            <ChevronRight className="w-3.5 h-3.5 opacity-80" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveCatalogTab('models')}
-            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition cursor-pointer ${
-              activeCatalogTab === 'models'
-                ? 'bg-[#3FA9F5] text-white shadow-xs'
-                : 'bg-white hover:bg-slate-100 text-slate-800'
-            }`}
-          >
-            <Box className="w-4 h-4" />
-            <span>3D Models</span>
-            <ChevronRight className="w-3.5 h-3.5 opacity-80" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveCatalogTab('services')}
-            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition cursor-pointer ${
-              activeCatalogTab === 'services'
-                ? 'bg-[#3FA9F5] text-white shadow-xs'
-                : 'bg-white hover:bg-slate-100 text-slate-800'
-            }`}
-          >
-            <Sparkles className="w-4 h-4" />
-            <span>Dịch vụ in 3D</span>
-            <ChevronRight className="w-3.5 h-3.5 opacity-80" />
-          </button>
+      <div className="rounded-3xl laymor-surface p-3.5 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar pb-0.5 lg:pb-0">
+          {(
+            [
+              { id: 'printers', label: 'Máy in 3D', icon: Printer, clear: true },
+              { id: 'filaments', label: 'Nhựa in 3D', icon: Layers, clear: true },
+              { id: 'accessories', label: 'Linh kiện', icon: Wrench, comingSoon: true, clear: true },
+              { id: 'models', label: '3D Models', icon: Box, clear: false },
+              { id: 'services', label: 'Dịch vụ in 3D', icon: Sparkles, clear: false },
+            ] as const
+          ).map((tab) => {
+            const TabIcon = tab.icon;
+            const active = activeCatalogTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setActiveCatalogTab(tab.id);
+                  if (tab.clear) clearAllFilters();
+                }}
+                className={`px-3.5 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                  active
+                    ? 'bg-[#1A75FF] text-white shadow-xs'
+                    : 'bg-transparent hover:bg-slate-100 dark:hover:bg-slate-800/80 text-slate-800 dark:text-slate-200'
+                }`}
+              >
+                <TabIcon className="w-4 h-4 shrink-0" />
+                <span>{tab.label}</span>
+                {'comingSoon' in tab && tab.comingSoon && (
+                  <LaymorRefTag type="coming_soon" size="xs" />
+                )}
+              </button>
+            );
+          })}
         </div>
 
         {/* Nút Giỏ hàng */}
         <button
           type="button"
           onClick={() => shop.setIsCartOpen(true)}
-          className="self-start lg:self-auto flex items-center gap-2.5 px-5 py-2.5 rounded-full bg-slate-900 hover:bg-[#1A75FF] text-white text-xs font-bold transition shadow-xs cursor-pointer shrink-0"
+          className="self-end lg:self-auto flex items-center gap-2.5 px-5 py-2.5 rounded-full bg-slate-900 dark:bg-[#1A75FF] hover:bg-[#1A75FF] dark:hover:bg-[#1D4ED8] text-white text-xs font-bold transition-colors shadow-xs cursor-pointer shrink-0"
         >
           <ShoppingCart className="w-4 h-4" />
           <span>Giỏ hàng ({shop.cartItemsCount})</span>
@@ -332,11 +463,11 @@ function ShopInner() {
       {(activeCatalogTab === 'printers' ||
         activeCatalogTab === 'filaments' ||
         activeCatalogTab === 'accessories') && (
-        <div className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-xs space-y-6">
-          {/* Tiêu đề danh mục lớn giống Bambu Store Trang 4 PDF */}
-          <div className="border-b border-slate-200 pb-5 space-y-1.5">
+        <div className="laymor-surface rounded-3xl p-4 sm:p-8 space-y-6">
+          {/* Tiêu đề danh mục lớn */}
+          <div className="border-b border-slate-200 dark:border-slate-800 pb-5 space-y-1.5">
             <div className="flex items-center gap-3">
-              <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
+              <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-slate-100">
                 {activeCatalogTab === 'printers'
                   ? 'Máy in 3D Chính Hãng'
                   : activeCatalogTab === 'filaments'
@@ -347,7 +478,7 @@ function ShopInner() {
                 <LaymorRefTag type="coming_soon" size="sm" />
               )}
             </div>
-            <p className="text-xs sm:text-sm text-slate-500">
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
               {activeCatalogTab === 'printers'
                 ? 'Phân phối chính hãng Bambu Lab (A1, A2L, H2D, X2D, P2S), Flashforge Creator 5 Pro, Snapmaker U1, Creality (i8, i7 combo, K3) và Elegoo Carbon 2 combo.'
                 : activeCatalogTab === 'filaments'
@@ -356,199 +487,193 @@ function ShopInner() {
             </p>
           </div>
 
+          {/* MOBILE / TABLET SLIDE-OVER FILTER DRAWER (< lg) */}
+          {isMobileFilterOpen && (
+            <div className="lg:hidden fixed inset-0 z-[70] flex">
+              <div
+                onClick={() => setIsMobileFilterOpen(false)}
+                aria-hidden="true"
+                className="fixed inset-0 bg-slate-950/45 backdrop-blur-xs animate-backdropFade"
+              />
+              <aside
+                aria-label="Bộ lọc sản phẩm di động"
+                className="relative z-10 w-[min(340px,86vw)] h-dvh bg-white dark:bg-slate-950 border-r border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden animate-drawerLeft"
+              >
+                <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                  <span className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
+                    Lọc sản phẩm ({currentItemsCount})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsMobileFilterOpen(false)}
+                    aria-label="Đóng bộ lọc"
+                    className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="flex-1 overflow-y-auto p-4">{renderFilterSections()}</div>
+                <div className="p-3 border-t border-slate-200 dark:border-slate-800 flex items-center gap-2">
+                  {activeFilterCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={clearAllFilters}
+                      className="px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                    >
+                      Xóa lọc
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setIsMobileFilterOpen(false)}
+                    className="flex-1 py-2.5 px-4 rounded-xl bg-[#1A75FF] text-white text-xs font-bold cursor-pointer"
+                  >
+                    Xem {currentItemsCount} sản phẩm
+                  </button>
+                </div>
+              </aside>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-            {/* CỘT TRÁI (3 cols): BỘ LỌC SIDEBAR THEO HÃNG & DÒNG MÁY (CHUẨN TRANG 4 PDF) */}
-            <aside className="lg:col-span-3 space-y-6">
-              {/* Filter Header */}
-              <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                  <span>Filter</span>
-                  <span className="text-xs font-mono text-slate-500">{activeFilterCount}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={clearAllFilters}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 transition cursor-pointer"
-                  title="Xóa bộ lọc"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
+            {/* CỘT TRÁI DESKTOP (3 cols): BỘ LỌC SIDEBAR */}
+            <aside className="hidden lg:block lg:col-span-3">{renderFilterSections()}</aside>
 
-              {/* Cây thư mục Chọn Hãng (Nền bình thường trắng trơn có dấu >, khi chọn nền xanh + dấu >) */}
-              <div className="space-y-1.5">
-                <div className="text-xs font-extrabold uppercase tracking-wider text-slate-900 mb-2">
-                  Thương hiệu (Brand)
-                </div>
+            {/* CỘT PHẢI (9 cols): THANH TÌM KIẾM + MOBILE FILTER BUTTON + FILTER CHIPS + LƯỚI SẢN PHẨM */}
+            <div className="lg:col-span-9 space-y-5">
+              {/* Search, Mobile Filter Trigger & Sort Bar */}
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsMobileFilterOpen(true)}
+                    className="lg:hidden flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 shrink-0 cursor-pointer"
+                  >
+                    <Sliders className="w-4 h-4 text-[#1A75FF] dark:text-[#3FA9F5]" />
+                    <span>Bộ lọc</span>
+                    {activeFilterCount > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-[#1A75FF] text-white text-[10px] font-mono">
+                        {activeFilterCount}
+                      </span>
+                    )}
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => setSelectedBrandFilter('all')}
-                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs transition cursor-pointer ${
-                    selectedBrandFilter === 'all'
-                      ? 'bg-[#3FA9F5] text-white font-bold'
-                      : 'bg-white text-slate-700 hover:text-[#1A75FF] font-medium'
-                  }`}
-                >
-                  <span>Tất cả thương hiệu</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-
-                {activeCatalogTab === 'printers' &&
-                  LAYMOR_PRINTER_BRANDS.map((b) => {
-                    const active = selectedBrandFilter === b.name;
-                    return (
-                      <button
-                        key={b.id}
-                        type="button"
-                        onClick={() => setSelectedBrandFilter(b.name)}
-                        className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs transition cursor-pointer ${
-                          active
-                            ? 'bg-[#3FA9F5] text-white font-bold'
-                            : 'bg-white text-slate-700 hover:text-[#1A75FF] font-medium'
-                        }`}
-                      >
-                        <span>{b.name}</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
-                    );
-                  })}
-
-                {activeCatalogTab === 'filaments' &&
-                  LAYMOR_FILAMENT_BRANDS.map((b) => {
-                    const active = selectedBrandFilter === b.name;
-                    return (
-                      <button
-                        key={b.id}
-                        type="button"
-                        onClick={() => setSelectedBrandFilter(b.name)}
-                        className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs transition cursor-pointer ${
-                          active
-                            ? 'bg-[#3FA9F5] text-white font-bold'
-                            : 'bg-white text-slate-700 hover:text-[#1A75FF] font-medium'
-                        }`}
-                      >
-                        <span className="flex items-center gap-2">
-                          <span>{b.name}</span>
-                          {b.refTag && <LaymorRefTag type={b.refTag} size="xs" />}
-                        </span>
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
-                    );
-                  })}
-              </div>
-
-              {/* Bộ lọc Checkbox Printer Model (Giống hệt cột trái Bambu Store Trang 4 PDF) */}
-              <div className="pt-4 border-t border-slate-200 space-y-2.5">
-                <div className="text-xs font-extrabold text-slate-900">Printer Model</div>
-                <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-                  {ALL_PRINTER_MODELS.map((modelCode) => {
-                    const checked = selectedModelCheckboxes.includes(modelCode);
-                    return (
-                      <label
-                        key={modelCode}
-                        className="flex items-center gap-2.5 text-xs text-slate-700 hover:text-slate-900 cursor-pointer select-none"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleModelCheckbox(modelCode)}
-                          className="w-3.5 h-3.5 rounded border-slate-300 text-[#1A75FF] focus:ring-[#1A75FF]"
-                        />
-                        <span>{modelCode}</span>
-                      </label>
-                    );
-                  })}
-                  <label className="flex items-center gap-2.5 text-xs text-slate-700 hover:text-slate-900 cursor-pointer select-none">
+                  <div className="relative flex-1">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
-                      type="checkbox"
-                      checked={selectedModelCheckboxes.length === 0}
-                      onChange={() => setSelectedModelCheckboxes([])}
-                      className="w-3.5 h-3.5 rounded border-slate-300 text-[#1A75FF]"
+                      type="text"
+                      value={localSearch}
+                      onChange={(e) => setLocalSearch(e.target.value)}
+                      placeholder="Tìm theo tên máy, hãng, mã model, chất liệu nhựa..."
+                      className="w-full pl-10 pr-8 py-2.5 rounded-xl bg-slate-100/90 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-950 focus:border-[#1A75FF]"
                     />
-                    <span>Browse all</span>
-                  </label>
-                </div>
-              </div>
-
-              {/* Bộ lọc Accessories Type (Khi ở mục Linh kiện - Trang 4 PDF) */}
-              {activeCatalogTab === 'accessories' && (
-                <div className="pt-4 border-t border-slate-200 space-y-2.5">
-                  <div className="text-xs font-extrabold text-slate-900">Accessories Type</div>
-                  <div className="space-y-2">
-                    {ACCESSORY_TYPES.map((type) => {
-                      const checked = selectedAccessoryTypes.includes(type);
-                      return (
-                        <label
-                          key={type}
-                          className="flex items-center gap-2.5 text-xs text-slate-700 hover:text-slate-900 cursor-pointer select-none"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleAccessoryType(type)}
-                            className="w-3.5 h-3.5 rounded border-slate-300 text-[#1A75FF]"
-                          />
-                          <span>{type}</span>
-                        </label>
-                      );
-                    })}
+                    {localSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setLocalSearch('')}
+                        aria-label="Xóa từ khóa"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
-              )}
-            </aside>
 
-            {/* CỘT PHẢI (9 cols): THANH TÌM KIẾM + SẮP XẾP + LƯỚI SẢN PHẨM (CHUẨN TRANG 4 PDF) */}
-            <div className="lg:col-span-9 space-y-6">
-              {/* Search & Sort Bar */}
-              <div className="space-y-3">
-                <div className="relative">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={localSearch}
-                    onChange={(e) => setLocalSearch(e.target.value)}
-                    placeholder="Search for products in this collection..."
-                    className="w-full pl-11 pr-4 py-2.5 rounded-xl bg-slate-100/80 border border-slate-200 text-xs sm:text-sm text-slate-900 focus:outline-none focus:bg-white focus:border-[#1A75FF]"
-                  />
-                </div>
+                {/* Active Filter Chips */}
+                {(activeFilterCount > 0 || localSearch.trim() !== '') && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    {selectedBrandFilter !== 'all' && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedBrandFilter('all')}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-500/15 border border-sky-200 dark:border-sky-500/35 text-[11px] font-bold text-[#1D4ED8] dark:text-[#3FA9F5] cursor-pointer"
+                      >
+                        <span>Hãng: {selectedBrandFilter}</span>
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                    {selectedModelCheckboxes.map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => toggleModelCheckbox(m)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-500/15 border border-sky-200 dark:border-sky-500/35 text-[11px] font-bold text-[#1D4ED8] dark:text-[#3FA9F5] cursor-pointer"
+                      >
+                        <span>Máy: {m}</span>
+                        <X className="w-3 h-3" />
+                      </button>
+                    ))}
+                    {selectedAccessoryTypes.map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => toggleAccessoryType(t)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-500/15 border border-sky-200 dark:border-sky-500/35 text-[11px] font-bold text-[#1D4ED8] dark:text-[#3FA9F5] cursor-pointer"
+                      >
+                        <span>{t}</span>
+                        <X className="w-3 h-3" />
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={clearAllFilters}
+                      className="px-2.5 py-1 rounded-full text-[11px] font-semibold text-slate-500 hover:text-rose-600 cursor-pointer"
+                    >
+                      Xóa tất cả
+                    </button>
+                  </div>
+                )}
 
-                <div className="flex items-center justify-between text-xs text-slate-500">
-                  <span className="font-semibold">
-                    {activeCatalogTab === 'printers'
-                      ? `${filteredPrinters.length} Items`
-                      : activeCatalogTab === 'filaments'
-                      ? `${filteredFilaments.length} Items`
-                      : `${filteredAccessories.length} Items`}
-                  </span>
+                <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                  <span className="font-semibold">{currentItemsCount} sản phẩm</span>
 
                   <div className="flex items-center gap-2">
-                    <span>Sort by</span>
+                    <span>Sắp xếp:</span>
                     <select
                       value={sortBy}
                       onChange={(e) => setSortBy(e.target.value as any)}
-                      className="font-bold text-slate-900 bg-transparent focus:outline-none cursor-pointer"
+                      className="font-bold text-slate-900 dark:text-slate-100 bg-transparent cursor-pointer"
                     >
-                      <option value="relevance">Relevance</option>
-                      <option value="price_asc">Giá thấp đến cao</option>
-                      <option value="price_desc">Giá cao đến thấp</option>
+                      <option value="relevance">Phù hợp nhất</option>
+                      <option value="price_asc">Giá thấp → cao</option>
+                      <option value="price_desc">Giá cao → thấp</option>
                     </select>
                   </div>
                 </div>
               </div>
 
+              {/* Empty State khi không khớp bộ lọc */}
+              {currentItemsCount === 0 && (
+                <div className="p-10 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 text-center space-y-3">
+                  <div className="text-sm font-extrabold text-slate-800 dark:text-slate-100">
+                    Không tìm thấy sản phẩm khớp bộ lọc hiện tại
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    Thử bỏ bớt điều kiện hãng / dòng máy hoặc đổi từ khóa tìm kiếm.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={clearAllFilters}
+                    className="px-4 py-2 rounded-xl bg-[#1A75FF] text-white text-xs font-bold cursor-pointer"
+                  >
+                    Đặt lại bộ lọc
+                  </button>
+                </div>
+              )}
+
               {/* LƯỚI SẢN PHẨM 1: MÁY IN 3D */}
-              {activeCatalogTab === 'printers' && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
+              {activeCatalogTab === 'printers' && filteredPrinters.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5 sm:gap-6">
                   {filteredPrinters.map((printer) => (
                     <div
                       key={printer.id}
-                      className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 hover:border-[#3FA9F5] bg-white overflow-hidden transition-all hover:shadow-lg"
+                      className="group flex flex-col justify-between rounded-2xl laymor-card overflow-hidden"
                     >
                       <div>
-                        {/* Khung ảnh nền xám giống Bambu Store Trang 4 PDF */}
-                        <div className="relative h-56 bg-[#E5E7EB]/70 flex flex-col items-center justify-center p-6">
-                          <div className="absolute top-3 left-3 px-2.5 py-0.5 rounded bg-slate-900/80 text-white text-[10px] font-bold">
+                        {/* Khung trưng bày Studio */}
+                        <div className="relative h-54 bg-gradient-to-b from-slate-100 to-slate-200/70 dark:from-slate-800/90 dark:to-slate-900/90 flex flex-col items-center justify-center p-6">
+                          <div className="absolute top-3 left-3 px-2.5 py-0.5 rounded-md bg-slate-900/85 text-white text-[10px] font-bold tracking-wide">
                             {printer.brand}
                           </div>
                           {printer.refTag && (
@@ -557,34 +682,36 @@ function ShopInner() {
                             </div>
                           )}
 
-                          <div className="w-24 h-24 rounded-3xl bg-white border border-slate-200 shadow-md flex flex-col items-center justify-center group-hover:scale-105 transition-transform">
-                            <Printer className="w-11 h-11 text-[#1A75FF]" />
-                            <span className="text-[10px] font-black text-slate-900 mt-1">
+                          <div className="w-24 h-24 rounded-3xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 shadow-md flex flex-col items-center justify-center group-hover:scale-105 transition-transform duration-300">
+                            <Printer className="w-11 h-11 text-[#1A75FF] dark:text-[#3FA9F5]" />
+                            <span className="text-[10px] font-black text-slate-900 dark:text-slate-100 mt-1">
                               {printer.modelCode}
                             </span>
                           </div>
 
-                          <div className="mt-3 text-[11px] font-mono text-slate-600">
+                          <div className="mt-3 px-2.5 py-1 rounded-full bg-white/80 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-700/80 text-[11px] font-mono text-slate-700 dark:text-slate-300">
                             {printer.buildVolumeMm} • {printer.maxSpeedMmS} mm/s
                           </div>
                         </div>
 
                         {/* Thông tin máy */}
                         <div className="p-4 space-y-2">
-                          <div className="text-[11px] font-bold text-[#1D4ED8]">
+                          <div className="text-[11px] font-bold text-[#1D4ED8] dark:text-[#3FA9F5]">
                             {printer.series} • {printer.multiColorSupport}
                           </div>
-                          <h3 className="text-sm font-extrabold text-slate-900 group-hover:text-[#1A75FF] transition-colors">
+                          <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100 group-hover:text-[#1A75FF] dark:group-hover:text-[#3FA9F5] transition-colors">
                             {printer.name}
                           </h3>
-                          <p className="text-xs text-slate-500 line-clamp-2">{printer.subtitle}</p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
+                            {printer.subtitle}
+                          </p>
                         </div>
                       </div>
 
-                      <div className="px-4 pb-4 pt-2 border-t border-slate-100 flex items-center justify-between">
+                      <div className="px-4 pb-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
                         <div>
-                          <div className="text-[10px] text-slate-400">From</div>
-                          <div className="text-sm font-black text-slate-900 font-mono">
+                          <div className="text-[10px] text-slate-400">Giá niêm yết</div>
+                          <div className="text-sm font-black text-slate-900 dark:text-slate-100 font-mono">
                             {printer.priceVnd.toLocaleString('vi-VN')} đ
                           </div>
                         </div>
@@ -600,9 +727,10 @@ function ShopInner() {
                               subText: `${printer.brand} • ${printer.buildVolumeMm}`,
                             })
                           }
-                          className="px-4 py-2 rounded-xl bg-[#1A75FF] hover:bg-[#1D4ED8] text-white text-xs font-bold transition cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1A75FF] hover:bg-[#1D4ED8] text-white text-xs font-bold transition-colors cursor-pointer"
                         >
-                          MUA NGAY
+                          <ShoppingCart className="w-3.5 h-3.5" />
+                          <span>MUA NGAY</span>
                         </button>
                       </div>
                     </div>
@@ -611,16 +739,16 @@ function ShopInner() {
               )}
 
               {/* LƯỚI SẢN PHẨM 2: NHỰA IN 3D */}
-              {activeCatalogTab === 'filaments' && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
+              {activeCatalogTab === 'filaments' && filteredFilaments.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5 sm:gap-6">
                   {filteredFilaments.map((fil) => (
                     <div
                       key={fil.id}
-                      className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 hover:border-[#3FA9F5] bg-white overflow-hidden transition-all hover:shadow-lg"
+                      className="group flex flex-col justify-between rounded-2xl laymor-card overflow-hidden"
                     >
                       <div>
-                        <div className="relative h-52 bg-[#E5E7EB]/70 flex flex-col items-center justify-center p-6">
-                          <div className="absolute top-3 left-3 px-2.5 py-0.5 rounded bg-slate-900/80 text-white text-[10px] font-bold">
+                        <div className="relative h-52 bg-gradient-to-b from-slate-100 to-slate-200/70 dark:from-slate-800/90 dark:to-slate-900/90 flex flex-col items-center justify-center p-6">
+                          <div className="absolute top-3 left-3 px-2.5 py-0.5 rounded-md bg-slate-900/85 text-white text-[10px] font-bold">
                             {fil.brand}
                           </div>
                           {fil.refTag && (
@@ -630,32 +758,34 @@ function ShopInner() {
                           )}
 
                           <div
-                            className="w-24 h-24 rounded-full border-[10px] border-white shadow-lg flex items-center justify-center group-hover:scale-105 transition-transform"
+                            className="w-24 h-24 rounded-full border-[10px] border-white dark:border-slate-900 shadow-lg flex items-center justify-center group-hover:scale-105 transition-transform duration-300"
                             style={{ backgroundColor: fil.colorHex }}
                           >
-                            <div className="w-7 h-7 rounded-full bg-slate-200 border border-slate-300" />
+                            <div className="w-7 h-7 rounded-full bg-slate-200 dark:bg-slate-800 border border-slate-300 dark:border-slate-700" />
                           </div>
 
-                          <div className="mt-3 text-[11px] font-semibold text-slate-700">
+                          <div className="mt-3 px-2.5 py-0.5 rounded-full bg-white/80 dark:bg-slate-950/70 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
                             {fil.colorName}
                           </div>
                         </div>
 
                         <div className="p-4 space-y-1.5">
-                          <div className="text-[11px] font-bold text-[#1D4ED8]">
+                          <div className="text-[11px] font-bold text-[#1D4ED8] dark:text-[#3FA9F5]">
                             {fil.materialType} • {fil.weightKg}kg ({fil.diameterMm}mm)
                           </div>
-                          <h3 className="text-sm font-extrabold text-slate-900">{fil.name}</h3>
-                          <p className="text-xs text-slate-500">
-                            Nhiệt độ đầu phun: {fil.nozzleTemp} • Bàn: {fil.bedTemp}
+                          <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
+                            {fil.name}
+                          </h3>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            Đầu phun: {fil.nozzleTemp} • Bàn nhiệt: {fil.bedTemp}
                           </p>
                         </div>
                       </div>
 
-                      <div className="px-4 pb-4 pt-2 border-t border-slate-100 flex items-center justify-between">
+                      <div className="px-4 pb-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
                         <div>
-                          <div className="text-[10px] text-slate-400">From</div>
-                          <div className="text-sm font-black text-slate-900 font-mono">
+                          <div className="text-[10px] text-slate-400">Giá cuộn</div>
+                          <div className="text-sm font-black text-slate-900 dark:text-slate-100 font-mono">
                             {fil.priceVnd.toLocaleString('vi-VN')} đ
                           </div>
                         </div>
@@ -674,9 +804,10 @@ function ShopInner() {
                                 subText: `${fil.brand} • ${fil.colorName}`,
                               })
                             }
-                            className="px-4 py-2 rounded-xl bg-[#1A75FF] hover:bg-[#1D4ED8] text-white text-xs font-bold transition cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1A75FF] hover:bg-[#1D4ED8] text-white text-xs font-bold transition-colors cursor-pointer"
                           >
-                            MUA NGAY
+                            <ShoppingCart className="w-3.5 h-3.5" />
+                            <span>MUA NGAY</span>
                           </button>
                         )}
                       </div>
@@ -685,22 +816,21 @@ function ShopInner() {
                 </div>
               )}
 
-              {/* LƯỚI SẢN PHẨM 3: LINH KIỆN (ACCESSORIES — GIAO DIỆN BAMBU STORE TRANG 4 PDF) */}
-              {activeCatalogTab === 'accessories' && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
+              {/* LƯỚI SẢN PHẨM 3: LINH KIỆN */}
+              {activeCatalogTab === 'accessories' && filteredAccessories.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5 sm:gap-6">
                   {filteredAccessories.map((acc) => (
                     <div
                       key={acc.id}
-                      className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 hover:border-[#3FA9F5] bg-white overflow-hidden transition-all hover:shadow-lg"
+                      className="group flex flex-col justify-between rounded-2xl laymor-card overflow-hidden"
                     >
                       <div>
-                        <div className="relative h-56 bg-[#D1D5DB]/60 flex flex-col items-center justify-center p-6">
-                          {/* Nhãn góc phải giống hệt ảnh Bambu Store Trang 4 PDF */}
+                        <div className="relative h-52 bg-gradient-to-b from-slate-200/70 to-slate-300/50 dark:from-slate-800/90 dark:to-slate-900/90 flex flex-col items-center justify-center p-6">
                           <div className="absolute top-3 right-3">
                             <LaymorRefTag type="coming_soon" size="xs" />
                           </div>
 
-                          <div className="w-24 h-24 rounded-2xl bg-slate-900 text-white shadow-md flex flex-col items-center justify-center">
+                          <div className="w-24 h-24 rounded-2xl bg-slate-900 text-white shadow-md flex flex-col items-center justify-center group-hover:scale-105 transition-transform duration-300">
                             <Wrench className="w-10 h-10 text-[#3FA9F5]" />
                             <span className="text-[9px] font-mono uppercase text-slate-300 mt-1">
                               {acc.accessoryType}
@@ -709,18 +839,22 @@ function ShopInner() {
                         </div>
 
                         <div className="p-4 space-y-1.5">
-                          <h3 className="text-sm font-bold text-slate-900">{acc.name}</h3>
-                          <p className="text-xs text-slate-500 line-clamp-2">{acc.description}</p>
+                          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                            {acc.name}
+                          </h3>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
+                            {acc.description}
+                          </p>
                           <div className="text-[11px] text-slate-400">
                             Tương thích: {acc.compatibleModels.join(', ')}
                           </div>
                         </div>
                       </div>
 
-                      <div className="px-4 pb-4 pt-2 border-t border-slate-100 flex items-center justify-between">
+                      <div className="px-4 pb-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
                         <div>
-                          <span className="text-xs text-slate-500">From </span>
-                          <span className="text-sm font-black text-slate-900 font-mono">
+                          <span className="text-[11px] text-slate-400">Dự kiến </span>
+                          <span className="text-sm font-black text-slate-900 dark:text-slate-100 font-mono">
                             {acc.priceVnd.toLocaleString('vi-VN')} đ
                           </span>
                         </div>

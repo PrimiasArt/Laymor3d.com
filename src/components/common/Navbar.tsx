@@ -96,9 +96,36 @@ export function Navbar() {
         setActiveMegaMenu(null);
       }
     }
+    function handleGlobalKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setActiveMegaMenu(null);
+        setIsSearchOpen(false);
+        setIsUserMenuOpen(false);
+        setIsMobileMenuOpen(false);
+      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setActiveMegaMenu(null);
+        setIsSearchOpen((prev) => !prev);
+      }
+    }
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleGlobalKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleGlobalKeyDown);
+    };
   }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (isMobileMenuOpen) {
+      const prevOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = prevOverflow;
+      };
+    }
+  }, [isMobileMenuOpen]);
 
   useEffect(() => {
     setIsMobileMenuOpen(false);
@@ -310,14 +337,21 @@ export function Navbar() {
             {/* Icon 0: Chuyển đổi Sáng / Tối (Đồng bộ với /3dsim) */}
             <ThemeToggle variant="icon" />
 
-            {/* Icon 1: Tìm kiếm (Search - Trang 1 PDF) */}
+            {/* Icon 1: Tìm kiếm (Search + Phím tắt Ctrl+K) */}
             <button
               type="button"
               onClick={() => setIsSearchOpen(!isSearchOpen)}
-              className="p-2 rounded-full text-slate-800 dark:text-slate-200 hover:text-[#1A75FF] dark:hover:text-[#3FA9F5] hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              title="Tìm kiếm máy in, nhựa in & mô hình 3D"
+              aria-expanded={isSearchOpen}
+              className="flex items-center gap-1.5 p-2 xl:px-3 xl:py-1.5 rounded-full text-slate-800 dark:text-slate-200 hover:text-[#1A75FF] dark:hover:text-[#3FA9F5] hover:bg-slate-100 dark:hover:bg-slate-800 xl:border xl:border-slate-200/80 xl:dark:border-slate-800 transition-colors cursor-pointer"
+              title="Tìm kiếm máy in, nhựa in & mô hình 3D (Ctrl+K)"
             >
-              <Search className="w-5 h-5" />
+              <Search className="w-4 h-4 sm:w-5 sm:h-5 xl:w-4 xl:h-4" />
+              <span className="hidden xl:inline text-xs font-medium text-slate-500 dark:text-slate-400">
+                Tìm kiếm
+              </span>
+              <kbd className="hidden xl:inline-block px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-mono text-slate-400 border border-slate-200/80 dark:border-slate-700">
+                Ctrl K
+              </kbd>
             </button>
 
             {/* Icon 2: Giỏ hàng (Cart - Trang 1 PDF) */}
@@ -369,7 +403,7 @@ export function Navbar() {
                 </button>
 
                 {isUserMenuOpen && (
-                  <div className="absolute right-0 mt-2 w-72 rounded-2xl p-2 bg-white border border-slate-200 shadow-2xl z-50 space-y-1">
+                  <div className="absolute right-0 mt-2 w-72 rounded-2xl p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl z-50 space-y-1 animate-menuReveal">
                     <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 mb-1">
                       <div className="flex items-center justify-between gap-2">
                         <div className="font-bold text-xs text-slate-900 truncate">
@@ -474,38 +508,72 @@ export function Navbar() {
           </div>
         </div>
 
-        {/* THANH TÌM KIẾM NHANH KHI BẤM ICON SEARCH */}
+        {/* THANH TÌM KIẾM NHANH KHI BẤM ICON SEARCH HOẶC CTRL+K */}
         {isSearchOpen && (
-          <div className="border-t border-slate-200 bg-slate-50/95 py-3 px-4">
-            <form
-              onSubmit={handleSearchSubmit}
-              className="max-w-3xl mx-auto flex items-center gap-2"
-            >
-              <div className="relative flex-1">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder="Tìm máy in Bambu Lab H2D, X2D, P2S, A1, Creality K3, nhựa PLA/PETG..."
-                  className="w-full pl-10 pr-4 py-2 rounded-xl bg-white border border-slate-300 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-[#1A75FF]"
-                  autoFocus
-                />
+          <div className="border-t border-slate-200 dark:border-slate-800 bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-xl py-3.5 px-4 animate-menuReveal">
+            <div className="max-w-3xl mx-auto space-y-2.5">
+              <form
+                onSubmit={handleSearchSubmit}
+                className="flex items-center gap-2"
+              >
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={searchInput}
+                    onChange={(e) => setSearchInput(e.target.value)}
+                    placeholder="Tìm máy in Bambu Lab H2D, X2D, P2S, A1, Creality K3, nhựa PLA/PETG..."
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:border-[#1A75FF] dark:focus:border-[#3FA9F5]"
+                    autoFocus
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-[#1A75FF] hover:bg-[#1D4ED8] text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
+                >
+                  Tìm kiếm
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsSearchOpen(false)}
+                  aria-label="Đóng tìm kiếm"
+                  className="p-2 rounded-xl text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </form>
+
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="text-slate-400 font-semibold mr-1">Gợi ý nhanh:</span>
+                {[
+                  { label: 'Bambu Lab H2D', href: '/shop?category=printers&brand=Bambu%20Lab&model=H2D' },
+                  { label: 'Bambu Lab A1', href: '/shop?category=printers&brand=Bambu%20Lab&model=A1' },
+                  { label: 'Nhựa PLA / PETG', href: '/shop?category=filaments' },
+                  { label: 'AI 2D → 3D', href: '/studio' },
+                  { label: '3D Print Simulator', href: '/3dsim', external: true },
+                ].map((qItem) =>
+                  qItem.external ? (
+                    <a
+                      key={qItem.label}
+                      href={qItem.href}
+                      onClick={() => setIsSearchOpen(false)}
+                      className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 hover:bg-sky-50 dark:hover:bg-sky-500/20 border border-slate-200 dark:border-slate-700 hover:border-[#3FA9F5] text-slate-700 dark:text-slate-200 font-semibold transition-colors"
+                    >
+                      {qItem.label}
+                    </a>
+                  ) : (
+                    <Link
+                      key={qItem.label}
+                      href={qItem.href}
+                      onClick={() => setIsSearchOpen(false)}
+                      className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 hover:bg-sky-50 dark:hover:bg-sky-500/20 border border-slate-200 dark:border-slate-700 hover:border-[#3FA9F5] text-slate-700 dark:text-slate-200 font-semibold transition-colors"
+                    >
+                      {qItem.label}
+                    </Link>
+                  )
+                )}
               </div>
-              <button
-                type="submit"
-                className="px-5 py-2 rounded-xl bg-[#1A75FF] hover:bg-[#1D4ED8] text-white text-xs font-bold transition cursor-pointer"
-              >
-                Tìm kiếm
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsSearchOpen(false)}
-                className="p-2 rounded-xl text-slate-500 hover:text-slate-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </form>
+            </div>
           </div>
         )}
 
@@ -519,7 +587,7 @@ export function Navbar() {
           <div
             onMouseEnter={() => openMega('shop')}
             onMouseLeave={scheduleCloseMega}
-            className="hidden lg:block w-full bg-white border-t border-slate-200 shadow-[0_24px_48px_rgba(15,23,42,0.12)] animate-fadeIn"
+            className="hidden lg:block w-full bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 shadow-[0_24px_48px_rgba(15,23,42,0.12)] animate-menuReveal"
           >
             <div className="max-w-7xl mx-auto px-6 lg:px-8 py-7 grid grid-cols-12 gap-6">
               {/* CỘT 1 (3 cols): DANH MỤC GỐC SHOP (Máy in 3D • Nhựa in 3D • Linh kiện) */}
@@ -860,7 +928,7 @@ export function Navbar() {
           <div
             onMouseEnter={() => openMega('ai_studio')}
             onMouseLeave={scheduleCloseMega}
-            className="hidden lg:block w-full bg-white border-t border-slate-200 shadow-[0_24px_48px_rgba(15,23,42,0.12)] animate-fadeIn"
+            className="hidden lg:block w-full bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 shadow-[0_24px_48px_rgba(15,23,42,0.12)] animate-menuReveal"
           >
             <div className="max-w-6xl mx-auto px-6 lg:px-8 py-8 grid grid-cols-3 gap-6">
               {/* 1. Image to 3D */}
@@ -936,7 +1004,7 @@ export function Navbar() {
           <div
             onMouseEnter={() => openMega('makers_club')}
             onMouseLeave={scheduleCloseMega}
-            className="hidden lg:block w-full bg-white border-t border-slate-200 shadow-[0_24px_48px_rgba(15,23,42,0.12)] animate-fadeIn"
+            className="hidden lg:block w-full bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 shadow-[0_24px_48px_rgba(15,23,42,0.12)] animate-menuReveal"
           >
             <div className="max-w-6xl mx-auto px-6 lg:px-8 py-8 grid grid-cols-3 gap-6">
               {/* 1. Community */}
@@ -1004,58 +1072,268 @@ export function Navbar() {
           </div>
         )}
 
-        {/* MOBILE DRAWER */}
-        {isMobileMenuOpen && (
-          <div className="lg:hidden border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-4 py-4 space-y-3 shadow-xl">
-            <ThemeToggle variant="pill" />
-            <div className="flex flex-col space-y-1">
-              <Link
-                href="/"
-                className="px-3 py-2.5 rounded-xl text-sm font-bold text-slate-900 hover:bg-slate-100"
-              >
-                HOME
-              </Link>
-              <Link
-                href="/shop?category=printers"
-                className="px-3 py-2.5 rounded-xl text-sm font-bold text-slate-900 hover:bg-slate-100 flex items-center justify-between"
-              >
-                <span>SHOP — Máy in 3D &amp; Nhựa in</span>
-                <ChevronRight className="w-4 h-4 text-slate-400" />
-              </Link>
-              <Link
-                href="/studio"
-                className="px-3 py-2.5 rounded-xl text-sm font-bold text-slate-900 hover:bg-slate-100 flex items-center justify-between"
-              >
-                <span className="flex items-center gap-2">
-                  <span>AI STUDIO (Image to 3D)</span>
-                  <LaymorRefTag type="new" size="xs" />
-                </span>
-                <ChevronRight className="w-4 h-4 text-slate-400" />
-              </Link>
-              <a
-                href="/3dsim"
-                className="px-3 py-2.5 rounded-xl text-sm font-bold text-[#1A75FF] bg-sky-50 flex items-center justify-between"
-              >
-                <span>3D Print Simulator (/3dsim)</span>
-                <ChevronRight className="w-4 h-4 text-[#1A75FF]" />
-              </a>
-              <Link
-                href="/makers-club"
-                className="px-3 py-2.5 rounded-xl text-sm font-bold text-slate-900 hover:bg-slate-100 flex items-center justify-between"
-              >
-                <span>MAKERS CLUB</span>
-                <ChevronRight className="w-4 h-4 text-slate-400" />
-              </Link>
-              <Link
-                href="/about"
-                className="px-3 py-2.5 rounded-xl text-sm font-bold text-slate-900 hover:bg-slate-100"
-              >
-                ABOUT &amp; SHOWROOM
-              </Link>
-            </div>
-          </div>
-        )}
       </header>
+
+      {/* MOBILE & TABLET SLIDE-OVER DRAWER */}
+      {isMobileMenuOpen && (
+        <div className="lg:hidden fixed inset-0 z-[70] flex justify-end">
+          <div
+            onClick={() => setIsMobileMenuOpen(false)}
+            aria-hidden="true"
+            className="fixed inset-0 bg-slate-950/45 backdrop-blur-xs animate-backdropFade"
+          />
+          <aside
+            aria-label="Menu điều hướng di động"
+            className="relative z-10 w-[min(360px,88vw)] h-dvh bg-white dark:bg-slate-950 border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden animate-drawerRight"
+          >
+            {/* Drawer Header */}
+            <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+              <LaymorLogo variant="wordmark" size="sm" />
+              <div className="flex items-center gap-2">
+                <ThemeToggle variant="icon" />
+                <button
+                  type="button"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  aria-label="Đóng menu"
+                  className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Drawer Scrollable Body */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              {/* Quick Search inside Drawer */}
+              <form
+                onSubmit={(e) => {
+                  handleSearchSubmit(e);
+                  setIsMobileMenuOpen(false);
+                }}
+                className="relative"
+              >
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  placeholder="Tìm máy in, nhựa in, mô hình 3D..."
+                  className="w-full pl-10 pr-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-slate-100 focus:border-[#1A75FF]"
+                />
+              </form>
+
+              {/* Account & Wallet Summary Card */}
+              {currentUser ? (
+                <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-9 h-9 rounded-full bg-[#1A75FF] text-white flex items-center justify-center font-bold text-xs shrink-0">
+                        {(currentUser.name || 'U').charAt(0).toUpperCase()}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                          {currentUser.name}
+                        </div>
+                        <div className="text-[11px] text-slate-500 font-mono truncate">
+                          @{currentUser.username}
+                        </div>
+                      </div>
+                    </div>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${currentBadge.bg}`}
+                    >
+                      {currentBadge.text}
+                    </span>
+                  </div>
+
+                  {isModuleVisible('wallet') && (
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-200/80 dark:border-slate-800">
+                      <div className="flex items-center gap-1.5 text-xs">
+                        <Wallet className="w-3.5 h-3.5 text-[#1A75FF] dark:text-[#3FA9F5]" />
+                        <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
+                          {new Intl.NumberFormat('en-US').format(
+                            currentUser.walletBalanceVnd ?? balanceVnd
+                          )}{' '}
+                          đ
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMobileMenuOpen(false);
+                          setIsTopUpModalOpen(true);
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-[#1A75FF] text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        + Nạp ví
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    setIsLoginModalOpen(true);
+                  }}
+                  className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#1A75FF] hover:bg-[#1D4ED8] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                >
+                  <LogIn className="w-4 h-4" />
+                  <span>Đăng nhập / Tạo tài khoản LAYMOR</span>
+                </button>
+              )}
+
+              {/* Primary Navigation */}
+              <div className="space-y-1">
+                <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Khám phá hệ sinh thái
+                </div>
+                <Link
+                  href="/"
+                  className={`px-3 py-2.5 rounded-xl text-xs font-bold flex items-center justify-between transition-colors ${
+                    pathname === '/'
+                      ? 'bg-sky-50 dark:bg-sky-500/15 text-[#1A75FF] dark:text-[#3FA9F5]'
+                      : 'text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900'
+                  }`}
+                >
+                  <span>Trang chủ (HOME)</span>
+                  <ChevronRight className="w-4 h-4 opacity-50" />
+                </Link>
+
+                <Link
+                  href="/shop?category=printers"
+                  className="px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900 flex items-center justify-between"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Printer className="w-4 h-4 text-[#1A75FF] dark:text-[#3FA9F5]" />
+                    <span>Máy in 3D Chính Hãng</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 opacity-50" />
+                </Link>
+
+                <Link
+                  href="/shop?category=filaments"
+                  className="px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900 flex items-center justify-between"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Layers className="w-4 h-4 text-[#1A75FF] dark:text-[#3FA9F5]" />
+                    <span>Nhựa in 3D (Filaments)</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 opacity-50" />
+                </Link>
+
+                <Link
+                  href="/shop?category=models"
+                  className="px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900 flex items-center justify-between"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Box className="w-4 h-4 text-[#1A75FF] dark:text-[#3FA9F5]" />
+                    <span>Chợ Mô Hình 3D &amp; Đặt In Xưởng</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 opacity-50" />
+                </Link>
+              </div>
+
+              {/* AI & Slicer Studio */}
+              <div className="space-y-1.5 pt-2 border-t border-slate-200/80 dark:border-slate-800">
+                <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Công cụ AI &amp; Cắt lớp 3D
+                </div>
+                {isModuleVisible('studio') && (
+                  <Link
+                    href="/studio"
+                    className="px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900 flex items-center justify-between"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-[#1A75FF] dark:text-[#3FA9F5]" />
+                      <span>AI Studio (Ảnh 2D → 3D)</span>
+                      <LaymorRefTag type="new" size="xs" />
+                    </span>
+                    <ChevronRight className="w-4 h-4 opacity-50" />
+                  </Link>
+                )}
+
+                <a
+                  href="/3dsim"
+                  className="px-3 py-2.5 rounded-xl text-xs font-bold text-[#1A75FF] dark:text-[#3FA9F5] bg-sky-50/90 dark:bg-sky-500/15 border border-sky-200/80 dark:border-sky-500/30 flex items-center justify-between"
+                >
+                  <span className="flex items-center gap-2">
+                    <Cpu className="w-4 h-4" />
+                    <span>3D Print Simulator (/3dsim)</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4" />
+                </a>
+              </div>
+
+              {/* Community & Company */}
+              <div className="space-y-1 pt-2 border-t border-slate-200/80 dark:border-slate-800">
+                <Link
+                  href="/makers-club"
+                  className="px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900 flex items-center justify-between"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Users className="w-4 h-4 text-slate-500" />
+                    <span>LAYMOR Makers Club</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 opacity-50" />
+                </Link>
+                <Link
+                  href="/about"
+                  className="px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900 flex items-center justify-between"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Store className="w-4 h-4 text-slate-500" />
+                    <span>Giới thiệu &amp; Showroom Thủ Đức</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 opacity-50" />
+                </Link>
+                {currentUser && (
+                  <Link
+                    href="/profile"
+                    className="px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900 flex items-center justify-between"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <User className="w-4 h-4 text-slate-500" />
+                      <span>Hồ sơ &amp; Lịch sử đơn hàng</span>
+                    </span>
+                    <ChevronRight className="w-4 h-4 opacity-50" />
+                  </Link>
+                )}
+                {hasAdminAccess && (
+                  <Link
+                    href="/admin"
+                    className="px-3 py-2.5 rounded-xl text-xs font-bold text-[#1D4ED8] dark:text-[#3FA9F5] bg-blue-50 dark:bg-blue-500/15 flex items-center justify-between"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Building2 className="w-4 h-4" />
+                      <span>Trung tâm Quản trị Hệ thống</span>
+                    </span>
+                    <ChevronRight className="w-4 h-4" />
+                  </Link>
+                )}
+              </div>
+            </div>
+
+            {/* Drawer Footer */}
+            {currentUser && (
+              <div className="p-3 border-t border-slate-200 dark:border-slate-800 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    logout();
+                    setIsMobileMenuOpen(false);
+                  }}
+                  className="w-full py-2 px-3 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/15 flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Đăng xuất</span>
+                </button>
+              </div>
+            )}
+          </aside>
+        </div>
+      )}
 
       {/* TopUp Modal */}
       {isTopUpModalOpen && (
