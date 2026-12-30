@@ -28,6 +28,8 @@ import {
   generateMoMoQRUrl,
   OFFICIAL_BANK_INFO,
   OFFICIAL_MOMO_INFO,
+  isBankInfoConfigured,
+  isMomoConfigured,
 } from '@/backend/domain/payment';
 
 interface CartDrawerProps {
@@ -348,6 +350,7 @@ export function CartDrawer({
 
                       {/* 2. VietQR Napas 24/7 */}
                       <div
+                        hidden={!isBankInfoConfigured()}
                         onClick={() => setPaymentMethod('vietqr')}
                         className={`p-3 rounded-2xl border cursor-pointer transition-all ${
                           paymentMethod === 'vietqr'
@@ -371,6 +374,7 @@ export function CartDrawer({
 
                       {/* 3. MoMo QR */}
                       <div
+                        hidden={!isMomoConfigured()}
                         onClick={() => setPaymentMethod('momo')}
                         className={`p-3 rounded-2xl border cursor-pointer transition-all ${
                           paymentMethod === 'momo'

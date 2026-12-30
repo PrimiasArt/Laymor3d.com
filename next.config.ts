@@ -20,6 +20,8 @@ const linkedRoot = resolveLocalLinkedRoot();
 
 const nextConfig: NextConfig = {
   ...(linkedRoot ? { turbopack: { root: linkedRoot } } : {}),
+  // PGlite chỉ dùng ở môi trường dev khi chưa có DATABASE_URL (xem src/backend/db/sql.ts)
+  serverExternalPackages: ['@electric-sql/pglite'],
   images: {
     dangerouslyAllowSVG: true,
     contentDispositionType: 'attachment',

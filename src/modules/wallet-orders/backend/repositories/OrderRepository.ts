@@ -1,203 +1,98 @@
+import crypto from 'node:crypto';
 import {
   IOrder,
   IOrderItem,
   IPrinterDevice,
-  INITIAL_ORDERS,
-  WORKSHOP_PRINTERS,
   OrderFulfillmentStatus,
   OrderPaymentMethod,
   OrderPaymentStatus,
 } from '@/backend/domain/order';
-import { supabaseCloudService } from '@/backend/db/supabaseClient';
-import { executeNeonQuery, isNeonConfigured } from '@/backend/services/neon/neonClient';
+import { getDb } from '@/backend/db/schema';
+import { PG_CHECK_VIOLATION, PG_UNIQUE_VIOLATION, pgErrorCode, SqlStatement } from '@/backend/db/sql';
+import {
+  InsufficientBalanceError,
+  newId,
+  userRepository,
+} from '@/modules/wallet-orders/backend/repositories/UserRepository';
+
+export const ORDER_FULFILLMENT_STATUSES: OrderFulfillmentStatus[] = [
+  'pending_review',
+  'slicing',
+  'queued',
+  'printing',
+  'post_processing',
+  'packaging',
+  'delivering',
+  'completed',
+  'cancelled',
+  'warranty_claimed',
+  'warranty_reprinting',
+];
+
+interface OrderRow {
+  id: string;
+  user_id: string;
+  payment_method: OrderPaymentMethod;
+  payment_status: OrderPaymentStatus;
+  fulfillment_status: OrderFulfillmentStatus;
+  total_amount_vnd: string | number;
+  data: IOrder & { sellerPayouts?: Record<string, number> };
+  created_at: string | Date;
+  updated_at: string | Date;
+}
+
+function toIso(v: string | Date): string {
+  return v instanceof Date ? v.toISOString() : new Date(v).toISOString();
+}
+
+function rowToOrder(row: OrderRow): IOrder {
+  const { sellerPayouts: _internal, ...data } = row.data || ({} as IOrder);
+  return {
+    ...data,
+    id: row.id,
+    userId: row.user_id,
+    paymentMethod: row.payment_method,
+    paymentStatus: row.payment_status,
+    fulfillmentStatus: row.fulfillment_status,
+    totalAmountVnd: Number(row.total_amount_vnd || 0),
+    createdAt: toIso(row.created_at),
+    updatedAt: toIso(row.updated_at),
+  };
+}
+
+function generateOrderId(): string {
+  return `DH3D-${crypto.randomInt(10_000_000, 99_999_999)}`;
+}
 
 class OrderRepository {
-  private orders: IOrder[] = [...INITIAL_ORDERS];
-  private printers: IPrinterDevice[] = [...WORKSHOP_PRINTERS];
-  private hydratedFromCloud = false;
-  private hydrationPromise: Promise<void> | null = null;
-  private neonTableReady = false;
-
-  constructor() {
-    this.hydrateFromCloudStore();
+  async getAllOrders(limit = 500): Promise<IOrder[]> {
+    const db = await getDb();
+    const rows = await db.query<OrderRow>(`SELECT * FROM lm_orders ORDER BY created_at DESC LIMIT $1`, [limit]);
+    return rows.map(rowToOrder);
   }
 
-  private async ensureNeonTables(): Promise<void> {
-    if (this.neonTableReady || !isNeonConfigured()) return;
-    await executeNeonQuery(
-      `CREATE TABLE IF NOT EXISTS laymor_orders_store (
-        id VARCHAR(64) PRIMARY KEY,
-        payload JSONB NOT NULL DEFAULT '{}'::jsonb,
-        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-      );`
+  async getOrderById(id: string): Promise<IOrder | undefined> {
+    if (!id) return undefined;
+    const db = await getDb();
+    const rows = await db.query<OrderRow>(`SELECT * FROM lm_orders WHERE id = $1`, [id]);
+    return rows[0] ? rowToOrder(rows[0]) : undefined;
+  }
+
+  async getOrdersByUser(userId: string, limit = 200): Promise<IOrder[]> {
+    const db = await getDb();
+    const rows = await db.query<OrderRow>(
+      `SELECT * FROM lm_orders WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2`,
+      [userId, limit]
     );
-    await executeNeonQuery(
-      `CREATE TABLE IF NOT EXISTS orders (
-        id VARCHAR(64) PRIMARY KEY,
-        customer_name VARCHAR(150) NOT NULL,
-        customer_phone VARCHAR(30) NOT NULL,
-        customer_address TEXT,
-        model_id VARCHAR(64),
-        model_title VARCHAR(255) NOT NULL,
-        material VARCHAR(50) DEFAULT 'PLA Standard',
-        color VARCHAR(50) DEFAULT 'Trắng Sữa',
-        infill_percent INT DEFAULT 15,
-        layer_height_mm NUMERIC(4, 2) DEFAULT 0.20,
-        quantity INT DEFAULT 1,
-        total_price_vnd NUMERIC(15, 2) NOT NULL,
-        status VARCHAR(50) DEFAULT 'pending',
-        shipping_code VARCHAR(100),
-        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-      );`
-    );
-    this.neonTableReady = true;
+    return rows.map(rowToOrder);
   }
 
-  private hydrateFromCloudStore() {
-    if (this.hydratedFromCloud) return;
-    this.hydratedFromCloud = true;
-    this.hydrationPromise = (async () => {
-      if (isNeonConfigured()) {
-        try {
-          await this.ensureNeonTables();
-          const res = await executeNeonQuery<{ payload: { orders?: IOrder[]; printers?: IPrinterDevice[] } }>(
-            `SELECT payload FROM laymor_orders_store WHERE id = 'primary' LIMIT 1;`
-          );
-          const saved = res.data?.[0]?.payload;
-          if (saved?.orders && Array.isArray(saved.orders) && saved.orders.length > 0) {
-            this.orders = saved.orders;
-          }
-          if (saved?.printers && Array.isArray(saved.printers) && saved.printers.length > 0) {
-            this.printers = saved.printers;
-          }
-          if (saved?.orders?.length) return;
-        } catch {
-          // Fallback to Supabase KV
-        }
-      }
-
-      try {
-        const saved = await supabaseCloudService.loadKvState<{
-          orders?: IOrder[];
-          printers?: IPrinterDevice[];
-        }>('laymor_orders_state');
-        if (saved?.orders && Array.isArray(saved.orders) && saved.orders.length > 0) {
-          this.orders = saved.orders;
-        }
-        if (saved?.printers && Array.isArray(saved.printers) && saved.printers.length > 0) {
-          this.printers = saved.printers;
-        }
-      } catch {
-        // Ignore offline hydration error
-      }
-    })();
-  }
-
-  public async ensureHydrated(): Promise<void> {
-    if (!this.hydratedFromCloud) {
-      this.hydrateFromCloudStore();
-    }
-    if (!this.hydrationPromise) return;
-    await Promise.race([
-      this.hydrationPromise,
-      new Promise<void>((resolve) => setTimeout(resolve, 2200)),
-    ]);
-  }
-
-  private persistOrderToCloud(order?: IOrder) {
-    const snapshot = { orders: this.orders, printers: this.printers };
-
-    if (isNeonConfigured()) {
-      (async () => {
-        try {
-          await this.ensureNeonTables();
-          await executeNeonQuery(
-            `INSERT INTO laymor_orders_store (id, payload, updated_at)
-             VALUES ('primary', $1::jsonb, CURRENT_TIMESTAMP)
-             ON CONFLICT (id) DO UPDATE SET payload = EXCLUDED.payload, updated_at = CURRENT_TIMESTAMP;`,
-            [JSON.stringify(snapshot)]
-          );
-          if (order) {
-            const firstItem = order.items?.[0];
-            const totalQty = (order.items || []).reduce((s, it) => s + (it.quantity || 1), 0) || 1;
-            await executeNeonQuery(
-              `INSERT INTO orders (
-                id, customer_name, customer_phone, customer_address, model_id, model_title,
-                material, color, infill_percent, quantity, total_price_vnd, status, shipping_code, created_at, updated_at
-              ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
-              ON CONFLICT (id) DO UPDATE SET
-                status = EXCLUDED.status,
-                shipping_code = EXCLUDED.shipping_code,
-                updated_at = EXCLUDED.updated_at;`,
-              [
-                order.id,
-                order.customerName,
-                order.customerPhone,
-                order.customerAddress || '',
-                firstItem?.id || 'custom',
-                firstItem?.title || `Đơn hàng ${order.items?.length || 1} sản phẩm`,
-                firstItem?.material || 'PLA Standard',
-                firstItem?.color || 'Tiêu chuẩn',
-                firstItem?.infillPercent || 15,
-                totalQty,
-                Number(order.totalAmountVnd || 0),
-                order.fulfillmentStatus,
-                order.trackingCode || '',
-                order.createdAt,
-                order.updatedAt,
-              ]
-            );
-          }
-        } catch {
-          // Ignore background Neon write error
-        }
-      })();
-    }
-
-    supabaseCloudService
-      .saveKvState('laymor_orders_state', snapshot)
-      .catch(() => {});
-
-    if (order) {
-      supabaseCloudService
-        .upsertTable('laymor_orders', [
-          {
-            id: order.id,
-            user_id: order.userId || 'guest',
-            customer_name: order.customerName,
-            customer_phone: order.customerPhone,
-            customer_address: order.customerAddress,
-            customer_email: order.customerEmail || '',
-            notes: order.notes || '',
-            items: order.items || [],
-            total_amount_vnd: Number(order.totalAmountVnd || 0),
-            payment_method: order.paymentMethod,
-            payment_status: order.paymentStatus,
-            fulfillment_status: order.fulfillmentStatus,
-            assigned_printer_id: order.assignedPrinter || null,
-            ai_tier: (order as any).aiTier || 'none',
-            created_at: order.createdAt,
-            updated_at: order.updatedAt,
-          },
-        ])
-        .catch(() => {});
-    }
-  }
-
-  getAllOrders(): IOrder[] {
-    return this.orders;
-  }
-
-  getOrderById(id: string): IOrder | undefined {
-    return this.orders.find((o) => o.id === id);
-  }
-
-  getOrdersByUser(userId: string): IOrder[] {
-    return this.orders.filter((o) => o.userId === userId);
-  }
-
-  createOrder(data: {
+  /**
+   * Tạo đơn hàng. Với thanh toán ví: trừ ví + ghi lịch sử + tạo đơn + ký quỹ Seller trong CÙNG 1 transaction.
+   * Phương thức khác (COD / chuyển khoản) => đơn ở trạng thái chờ thanh toán ('pending').
+   * `totalAmountVnd` và `items` phải được tính / xác thực ở server trước khi gọi.
+   */
+  async placeOrder(data: {
     userId: string;
     customerName: string;
     customerPhone: string;
@@ -207,125 +102,218 @@ class OrderRepository {
     items: IOrderItem[];
     totalAmountVnd: number;
     paymentMethod: OrderPaymentMethod;
-    paymentStatus?: OrderPaymentStatus;
-    aiTier?: 'tripo_fast' | 'trellis_pro' | 'meshy_ultra' | 'none';
-  }): IOrder {
-    const newOrder: IOrder = {
-      id: `DH3D-${Math.floor(100000 + Math.random() * 900000)}`,
-      userId: data.userId,
-      customerName: data.customerName,
-      customerPhone: data.customerPhone,
-      customerAddress: data.customerAddress,
-      customerEmail: data.customerEmail,
-      notes: data.notes,
-      items: data.items,
-      totalAmountVnd: data.totalAmountVnd,
-      paymentMethod: data.paymentMethod,
-      paymentStatus: data.paymentStatus || (data.paymentMethod === 'cod' ? 'pending' : 'paid'),
-      fulfillmentStatus: 'pending_review',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
+    sellerPayouts?: Record<string, number>;
+  }): Promise<{ order: IOrder; newBalanceVnd: number }> {
+    const total = Math.round(data.totalAmountVnd);
+    if (!Number.isFinite(total) || total < 0) throw new Error('Tổng tiền đơn hàng không hợp lệ');
+    const paidByWallet = data.paymentMethod === 'wallet';
+    const paymentStatus: OrderPaymentStatus = paidByWallet ? 'paid' : 'pending';
+    const db = await getDb();
 
-    this.orders.unshift(newOrder);
-    this.persistOrderToCloud(newOrder);
-    return newOrder;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const now = new Date().toISOString();
+      const order: IOrder & { sellerPayouts?: Record<string, number> } = {
+        id: generateOrderId(),
+        userId: data.userId,
+        customerName: data.customerName,
+        customerPhone: data.customerPhone,
+        customerAddress: data.customerAddress,
+        customerEmail: data.customerEmail,
+        notes: data.notes,
+        items: data.items,
+        totalAmountVnd: total,
+        paymentMethod: data.paymentMethod,
+        paymentStatus,
+        fulfillmentStatus: 'pending_review',
+        createdAt: now,
+        updatedAt: now,
+        sellerPayouts: data.sellerPayouts && Object.keys(data.sellerPayouts).length ? data.sellerPayouts : undefined,
+      };
+
+      const statements: SqlStatement[] = [];
+      if (paidByWallet && total > 0) {
+        statements.push(
+          {
+            text: `UPDATE lm_users SET wallet_balance_vnd = wallet_balance_vnd - $2, updated_at = now() WHERE id = $1`,
+            params: [data.userId, total],
+          },
+          {
+            text: `INSERT INTO lm_wallet_tx (id, user_id, amount_vnd, method, type, status, description)
+                   VALUES ($1, $2, $3, 'wallet', 'order_payment', 'completed', $4)`,
+            params: [newId('tx'), data.userId, total, `Thanh toán đơn hàng #${order.id} (${data.items.length} món)`],
+          }
+        );
+      }
+      statements.push({
+        text: `INSERT INTO lm_orders (id, user_id, payment_method, payment_status, fulfillment_status, total_amount_vnd, data)
+               SELECT $1, $2, $3, $4, 'pending_review', $5, $6::jsonb
+               WHERE EXISTS (SELECT 1 FROM lm_users WHERE id = $2 AND status = 'active')
+               RETURNING id`,
+        params: [order.id, data.userId, data.paymentMethod, paymentStatus, total, JSON.stringify(order)],
+      });
+      if (paidByWallet) {
+        for (const [sellerId, amount] of Object.entries(order.sellerPayouts || {})) {
+          if (!(amount > 0)) continue;
+          statements.push(
+            {
+              text: `UPDATE lm_users SET seller_pending_balance_vnd = seller_pending_balance_vnd + $2, updated_at = now()
+                     WHERE id = $1`,
+              params: [sellerId, amount],
+            },
+            {
+              text: `INSERT INTO lm_wallet_tx (id, user_id, amount_vnd, method, type, status, description)
+                     SELECT $1, $2, $3, 'wallet', 'order_payment', 'completed', $4
+                     WHERE EXISTS (SELECT 1 FROM lm_users WHERE id = $2)`,
+              params: [newId('tx'), sellerId, amount, `Ký quỹ doanh thu đơn hàng #${order.id} (sau 8% phí sàn)`],
+            }
+          );
+        }
+      }
+
+      try {
+        const results = await db.transaction(statements);
+        const insertResult = results[paidByWallet && total > 0 ? 2 : 0];
+        if (!insertResult || insertResult.length === 0) {
+          throw new Error('Tài khoản không hợp lệ hoặc đã bị khóa.');
+        }
+        const created = await this.getOrderById(order.id);
+        return {
+          order: created || order,
+          newBalanceVnd: await userRepository.getBalance(data.userId),
+        };
+      } catch (err) {
+        const code = pgErrorCode(err);
+        if (code === PG_CHECK_VIOLATION) {
+          throw new InsufficientBalanceError(await userRepository.getBalance(data.userId));
+        }
+        if (code === PG_UNIQUE_VIOLATION && attempt < 2) continue; // trùng mã đơn, thử mã khác
+        throw err;
+      }
+    }
+    throw new Error('Không tạo được mã đơn hàng, vui lòng thử lại.');
   }
 
-  updateFulfillmentStatus(
+  async getPrinters(): Promise<IPrinterDevice[]> {
+    const db = await getDb();
+    const rows = await db.query<{ data: IPrinterDevice }>(`SELECT data FROM lm_printers ORDER BY id`);
+    return rows.map((r) => r.data);
+  }
+
+  private async patchPrinterByName(name: string, patch: Record<string, unknown>): Promise<void> {
+    const db = await getDb();
+    // Các khóa có giá trị null sẽ bị xóa khỏi JSON (jsonb_strip_nulls).
+    await db.query(
+      `UPDATE lm_printers SET data = jsonb_strip_nulls(data || $2::jsonb), updated_at = now() WHERE data->>'name' = $1`,
+      [name, JSON.stringify(patch)]
+    );
+  }
+
+  async updateFulfillmentStatus(
     id: string,
     status: OrderFulfillmentStatus,
     printer?: string
-  ): IOrder | undefined {
-    const order = this.getOrderById(id);
-    if (!order) return undefined;
-
-    order.fulfillmentStatus = status;
-    if (printer !== undefined) {
-      order.assignedPrinter = printer;
+  ): Promise<IOrder | undefined> {
+    if (!ORDER_FULFILLMENT_STATUSES.includes(status)) return undefined;
+    if (status === 'cancelled') {
+      // Hủy đơn luôn đi qua cancelOrder để hoàn tiền / ký quỹ đúng.
+      return undefined;
     }
-    order.updatedAt = new Date().toISOString();
-
-    // Tự động đồng bộ trạng thái máy in tương ứng
+    const db = await getDb();
+    const patch: Record<string, unknown> = { fulfillmentStatus: status };
+    if (printer !== undefined) patch.assignedPrinter = printer;
+    const rows = await db.query<OrderRow>(
+      `UPDATE lm_orders SET fulfillment_status = $2, data = data || $3::jsonb, updated_at = now()
+       WHERE id = $1 AND fulfillment_status <> 'cancelled' RETURNING *`,
+      [id, status, JSON.stringify(patch)]
+    );
+    if (!rows[0]) return undefined;
+    const order = rowToOrder(rows[0]);
     if (order.assignedPrinter) {
-      const prt = this.printers.find((p) => p.name === order.assignedPrinter);
-      if (prt) {
-        if (status === 'printing') {
-          prt.status = 'printing';
-          prt.currentOrderId = order.id;
-          prt.currentProgressPercent = prt.currentProgressPercent || 15;
-        } else if (status === 'completed' || status === 'cancelled') {
-          prt.status = 'idle';
-          prt.currentOrderId = undefined;
-          prt.currentProgressPercent = undefined;
-        }
+      if (status === 'printing') {
+        await this.patchPrinterByName(order.assignedPrinter, {
+          status: 'printing',
+          currentOrderId: order.id,
+          currentProgressPercent: 15,
+        });
+      } else if (status === 'completed') {
+        await this.patchPrinterByName(order.assignedPrinter, {
+          status: 'idle',
+          currentOrderId: null,
+          currentProgressPercent: null,
+        });
       }
     }
-
-    this.persistOrderToCloud(order);
     return order;
   }
 
-  assignPrinter(id: string, printerName: string): IOrder | undefined {
-    const order = this.getOrderById(id);
-    if (!order) return undefined;
-
-    order.assignedPrinter = printerName;
-    order.fulfillmentStatus = 'printing';
-    order.updatedAt = new Date().toISOString();
-
-    const prt = this.printers.find((p) => p.name === printerName);
-    if (prt) {
-      prt.status = 'printing';
-      prt.currentOrderId = order.id;
-      prt.currentProgressPercent = 10;
-    }
-
-    this.persistOrderToCloud(order);
-    return order;
+  async assignPrinter(id: string, printerName: string): Promise<IOrder | undefined> {
+    const db = await getDb();
+    const rows = await db.query<OrderRow>(
+      `UPDATE lm_orders SET fulfillment_status = 'printing',
+         data = data || jsonb_build_object('assignedPrinter', $2::text, 'fulfillmentStatus', 'printing'),
+         updated_at = now()
+       WHERE id = $1 AND fulfillment_status <> 'cancelled' RETURNING *`,
+      [id, printerName]
+    );
+    if (!rows[0]) return undefined;
+    await this.patchPrinterByName(printerName, {
+      status: 'printing',
+      currentOrderId: id,
+      currentProgressPercent: 10,
+    });
+    return rowToOrder(rows[0]);
   }
 
-  getPrinters(): IPrinterDevice[] {
-    return this.printers;
+  async updatePrinterProgress(printerId: string, progressPercent: number): Promise<boolean> {
+    const pct = Math.max(0, Math.min(100, Math.round(Number(progressPercent) || 0)));
+    const db = await getDb();
+    const rows = await db.query(
+      `UPDATE lm_printers SET data = data || jsonb_build_object('currentProgressPercent', $2::int), updated_at = now()
+       WHERE id = $1 RETURNING id`,
+      [printerId, pct]
+    );
+    return rows.length > 0;
   }
 
-  updatePrinterProgress(printerId: string, progressPercent: number): boolean {
-    const prt = this.printers.find((p) => p.id === printerId);
-    if (!prt) return false;
-    prt.currentProgressPercent = progressPercent;
-    this.persistOrderToCloud();
-    return true;
-  }
-
-  getWorkshopStats() {
-    const totalOrders = this.orders.length;
-    const completedOrders = this.orders.filter((o) => o.fulfillmentStatus === 'completed').length;
-    const activePrintingJobs = this.orders.filter((o) => o.fulfillmentStatus === 'printing').length;
-    const pendingReviewCount = this.orders.filter((o) => o.fulfillmentStatus === 'pending_review' || o.fulfillmentStatus === 'slicing').length;
-    const totalRevenueVnd = this.orders
-      .filter((o) => o.paymentStatus === 'paid')
-      .reduce((sum, o) => sum + o.totalAmountVnd, 0);
-
-    const activePrintersCount = this.printers.filter((p) => p.status === 'printing').length;
-    const totalPrintersCount = this.printers.length;
-
+  async getWorkshopStats() {
+    const db = await getDb();
+    const [orderStats] = await db.query<Record<string, string>>(
+      `SELECT
+         count(*) AS total_orders,
+         count(*) FILTER (WHERE fulfillment_status = 'completed') AS completed_orders,
+         count(*) FILTER (WHERE fulfillment_status = 'printing') AS active_printing_jobs,
+         count(*) FILTER (WHERE fulfillment_status IN ('pending_review', 'slicing')) AS pending_review_count,
+         COALESCE(sum(total_amount_vnd) FILTER (WHERE payment_status = 'paid'), 0) AS total_revenue_vnd
+       FROM lm_orders`
+    );
+    const [printerStats] = await db.query<Record<string, string>>(
+      `SELECT count(*) AS total, count(*) FILTER (WHERE data->>'status' = 'printing') AS active FROM lm_printers`
+    );
     return {
-      totalOrders,
-      completedOrders,
-      activePrintingJobs,
-      pendingReviewCount,
-      totalRevenueVnd,
-      activePrintersCount,
-      totalPrintersCount,
+      totalOrders: Number(orderStats?.total_orders || 0),
+      completedOrders: Number(orderStats?.completed_orders || 0),
+      activePrintingJobs: Number(orderStats?.active_printing_jobs || 0),
+      pendingReviewCount: Number(orderStats?.pending_review_count || 0),
+      totalRevenueVnd: Number(orderStats?.total_revenue_vnd || 0),
+      activePrintersCount: Number(printerStats?.active || 0),
+      totalPrintersCount: Number(printerStats?.total || 0),
     };
   }
 
-  // Giai đoạn 3: Hủy đơn hoàn tiền, Khiếu nại bảo hành 1 đổi 1, Đánh giá sản phẩm
-  cancelOrder(id: string, reason?: string): { success: boolean; message: string; refundedAmount: number } {
-    const order = this.getOrderById(id);
-    if (!order) return { success: false, message: 'Không tìm thấy đơn hàng', refundedAmount: 0 };
-
-    if (order.fulfillmentStatus === 'delivering' || order.fulfillmentStatus === 'completed') {
+  /**
+   * Hủy đơn + hoàn tiền vào ví người mua trong 1 câu lệnh nguyên tử:
+   * hai yêu cầu hủy đồng thời chỉ có 1 yêu cầu thành công, nên không thể hoàn tiền 2 lần.
+   */
+  async cancelOrder(
+    id: string,
+    reason?: string
+  ): Promise<{ success: boolean; message: string; refundedAmount: number; order?: IOrder }> {
+    const existing = await this.getOrderById(id);
+    if (!existing) return { success: false, message: 'Không tìm thấy đơn hàng', refundedAmount: 0 };
+    if (existing.fulfillmentStatus === 'cancelled') {
+      return { success: false, message: 'Đơn hàng này đã được hủy trước đó', refundedAmount: 0 };
+    }
+    if (existing.fulfillmentStatus === 'delivering' || existing.fulfillmentStatus === 'completed') {
       return {
         success: false,
         message: 'Đơn hàng đang giao hoặc đã hoàn tất. Bạn không thể hủy đơn, vui lòng sử dụng tính năng Bảo Hành 1 Đổi 1!',
@@ -333,71 +321,115 @@ class OrderRepository {
       };
     }
 
-    if (order.fulfillmentStatus === 'cancelled') {
-      return { success: false, message: 'Đơn hàng này đã được hủy trước đó', refundedAmount: 0 };
+    const notes = reason ? `${existing.notes ? `${existing.notes} | ` : ''}Lý do hủy: ${String(reason).slice(0, 500)}` : existing.notes;
+    const db = await getDb();
+    const rows = await db.query<{ id: string; old_payment_status: string; total_amount_vnd: string; user_id: string; data: OrderRow['data'] }>(
+      `WITH prev AS (
+         SELECT id, payment_status AS old_payment_status FROM lm_orders WHERE id = $1
+       ), upd AS (
+         UPDATE lm_orders o SET
+           fulfillment_status = 'cancelled',
+           payment_status = CASE WHEN o.payment_status = 'paid' THEN 'refunded' ELSE o.payment_status END,
+           data = o.data || jsonb_build_object(
+             'fulfillmentStatus', 'cancelled',
+             'paymentStatus', CASE WHEN o.payment_status = 'paid' THEN 'refunded' ELSE o.payment_status END,
+             'notes', $3::text),
+           updated_at = now()
+         FROM prev
+         WHERE o.id = prev.id AND o.fulfillment_status NOT IN ('cancelled', 'delivering', 'completed')
+         RETURNING o.id, prev.old_payment_status, o.total_amount_vnd, o.user_id, o.data
+       ), refund AS (
+         UPDATE lm_users u SET wallet_balance_vnd = u.wallet_balance_vnd + upd.total_amount_vnd, updated_at = now()
+         FROM upd WHERE u.id = upd.user_id AND upd.old_payment_status = 'paid' AND upd.total_amount_vnd > 0
+         RETURNING u.id
+       ), refund_tx AS (
+         INSERT INTO lm_wallet_tx (id, user_id, amount_vnd, method, type, status, description)
+         SELECT $2, upd.user_id, upd.total_amount_vnd, 'wallet', 'deposit', 'completed', 'Hoàn 100% tiền hủy đơn hàng #' || upd.id
+         FROM upd JOIN refund ON refund.id = upd.user_id
+         RETURNING id
+       )
+       SELECT upd.id, upd.old_payment_status, upd.total_amount_vnd, upd.user_id, upd.data,
+         (SELECT count(*) FROM refund_tx) AS refund_count
+       FROM upd`,
+      [id, newId('tx'), notes || '']
+    );
+
+    const row = rows[0];
+    if (!row) {
+      return { success: false, message: 'Đơn hàng đã thay đổi trạng thái, không thể hủy. Vui lòng tải lại trang.', refundedAmount: 0 };
     }
+    const refunded = row.old_payment_status === 'paid' ? Number(row.total_amount_vnd) : 0;
 
-    order.fulfillmentStatus = 'cancelled';
-    order.updatedAt = new Date().toISOString();
-    if (reason) order.notes = (order.notes ? `${order.notes} | ` : '') + `Lý do hủy: ${reason}`;
-
-    // Giải phóng máy in nếu đã gán
-    if (order.assignedPrinter) {
-      const prt = this.printers.find((p) => p.name === order.assignedPrinter);
-      if (prt && prt.currentOrderId === order.id) {
-        prt.status = 'idle';
-        prt.currentOrderId = undefined;
-        prt.currentProgressPercent = undefined;
+    // Thu hồi ký quỹ đã ghi nhận cho Seller (nếu có).
+    const payouts = row.data?.sellerPayouts || {};
+    for (const [sellerId, amount] of Object.entries(payouts)) {
+      if (!(amount > 0) || refunded === 0) continue;
+      try {
+        await db.transaction([
+          {
+            text: `UPDATE lm_users SET seller_pending_balance_vnd = GREATEST(0, seller_pending_balance_vnd - $2), updated_at = now()
+                   WHERE id = $1`,
+            params: [sellerId, amount],
+          },
+          {
+            text: `INSERT INTO lm_wallet_tx (id, user_id, amount_vnd, method, type, status, description)
+                   SELECT $1, $2, $3, 'wallet', 'withdraw', 'completed', $4 WHERE EXISTS (SELECT 1 FROM lm_users WHERE id = $2)`,
+            params: [newId('tx'), sellerId, amount, `Thu hồi ký quỹ do đơn hàng #${id} bị hủy`],
+          },
+        ]);
+      } catch (err) {
+        console.error(`[Orders] Không thu hồi được ký quỹ seller ${sellerId} cho đơn ${id}:`, err);
       }
     }
 
-    let refunded = 0;
-    if (order.paymentStatus === 'paid') {
-      order.paymentStatus = 'refunded';
-      refunded = order.totalAmountVnd;
+    if (existing.assignedPrinter) {
+      await this.patchPrinterByName(existing.assignedPrinter, {
+        status: 'idle',
+        currentOrderId: null,
+        currentProgressPercent: null,
+      }).catch(() => undefined);
     }
-
-    this.persistOrderToCloud(order);
 
     return {
       success: true,
-      message: refunded > 0
-        ? `Đã hủy đơn hàng thành công và hoàn trả 100% (${refunded.toLocaleString('vi-VN')} đ) vào ví số dư của bạn!`
-        : 'Đã hủy đơn hàng thành công!',
+      message:
+        refunded > 0
+          ? `Đã hủy đơn hàng thành công và hoàn trả 100% (${refunded.toLocaleString('vi-VN')} đ) vào ví số dư của bạn!`
+          : 'Đã hủy đơn hàng thành công!',
       refundedAmount: refunded,
+      order: await this.getOrderById(id),
     };
   }
 
-  claimWarranty(id: string, reason: string, notes?: string): { success: boolean; message: string } {
-    const order = this.getOrderById(id);
-    if (!order) return { success: false, message: 'Không tìm thấy đơn hàng' };
-
-    order.fulfillmentStatus = 'warranty_claimed';
-    order.warrantyStatus = 'pending';
-    order.warrantyReason = reason;
-    order.warrantyNotes = notes;
-    order.updatedAt = new Date().toISOString();
-    this.persistOrderToCloud(order);
-
+  async claimWarranty(id: string, reason: string, notes?: string): Promise<{ success: boolean; message: string }> {
+    const db = await getDb();
+    const rows = await db.query(
+      `UPDATE lm_orders SET fulfillment_status = 'warranty_claimed',
+         data = data || jsonb_build_object('fulfillmentStatus', 'warranty_claimed', 'warrantyStatus', 'pending',
+           'warrantyReason', $2::text, 'warrantyNotes', $3::text),
+         updated_at = now()
+       WHERE id = $1 AND fulfillment_status IN ('delivering', 'completed') RETURNING id`,
+      [id, String(reason).slice(0, 1000), notes ? String(notes).slice(0, 2000) : '']
+    );
+    if (!rows[0]) {
+      return { success: false, message: 'Chỉ yêu cầu bảo hành được với đơn đang giao hoặc đã giao.' };
+    }
     return {
       success: true,
       message: 'Đã tiếp nhận yêu cầu bảo hành 1 đổi 1. Kỹ thuật viên xưởng sẽ kiểm tra và in lại miễn phí trong 24h!',
     };
   }
 
-  reviewOrder(id: string, rating: number, reviewText?: string): { success: boolean; message: string } {
-    const order = this.getOrderById(id);
-    if (!order) return { success: false, message: 'Không tìm thấy đơn hàng' };
-
-    order.rating = Math.max(1, Math.min(5, rating));
-    order.reviewText = reviewText;
-    order.updatedAt = new Date().toISOString();
-    this.persistOrderToCloud(order);
-
-    return {
-      success: true,
-      message: 'Cảm ơn bạn đã gửi đánh giá trải nghiệm sản phẩm!',
-    };
+  async reviewOrder(id: string, rating: number, reviewText?: string): Promise<{ success: boolean; message: string }> {
+    const db = await getDb();
+    const stars = Math.max(1, Math.min(5, Math.round(Number(rating) || 5)));
+    const rows = await db.query(
+      `UPDATE lm_orders SET data = data || jsonb_build_object('rating', $2::int, 'reviewText', $3::text), updated_at = now()
+       WHERE id = $1 AND fulfillment_status <> 'cancelled' RETURNING id`,
+      [id, stars, reviewText ? String(reviewText).slice(0, 2000) : '']
+    );
+    if (!rows[0]) return { success: false, message: 'Không tìm thấy đơn hàng' };
+    return { success: true, message: 'Cảm ơn bạn đã gửi đánh giá trải nghiệm sản phẩm!' };
   }
 }
 

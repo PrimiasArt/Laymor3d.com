@@ -50,3 +50,6 @@ __pycache__/
 *.py[cod]
 *.db
 
+
+# PGlite dev database (dùng khi chưa có DATABASE_URL)
+/.pglite-dev/

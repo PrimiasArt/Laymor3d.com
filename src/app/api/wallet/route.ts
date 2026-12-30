@@ -2,113 +2,117 @@ import { NextRequest, NextResponse } from 'next/server';
 import { expertProfileService } from '@/backend/services/slicing/ExpertProfileService';
 import { userWalletService } from '@/backend/services/wallet/UserWalletService';
 import { resolveRequestActiveUser } from '@/backend/services/auth/sessionGuard';
+import { apiErrorResponse, unauthorizedResponse } from '@/backend/services/http/apiError';
+import { isSandboxTopupEnabled } from '@/backend/domain/payment';
+
+const UNLOCK_COST = 1000;
 
 export async function GET(req: NextRequest) {
-  const { user } = await resolveRequestActiveUser(req);
-  return NextResponse.json({
-    success: true,
-    userId: user.id,
-    balanceVnd: userWalletService.getBalance(user.id),
-    unlockedProfileIds: userWalletService.getUnlockedProfiles(user.id),
-  });
+  try {
+    const { user } = await resolveRequestActiveUser(req);
+    if (!user) {
+      // Khách chưa đăng nhập: không có ví, chỉ có profile miễn phí.
+      return NextResponse.json({
+        success: true,
+        userId: null,
+        balanceVnd: 0,
+        unlockedProfileIds: ['benchy'],
+        requireLogin: true,
+      });
+    }
+    return NextResponse.json({
+      success: true,
+      userId: user.id,
+      balanceVnd: await userWalletService.getBalance(user.id),
+      unlockedProfileIds: await userWalletService.getUnlockedProfiles(user.id),
+    });
+  } catch (err) {
+    return apiErrorResponse(err);
+  }
 }
 
 export async function POST(req: NextRequest) {
   try {
     const { user } = await resolveRequestActiveUser(req);
-    const body = await req.json();
-    const { action, amount, modelId } = body;
+    if (!user) return unauthorizedResponse('Vui lòng đăng nhập để dùng ví LAYMOR.');
+    const body = await req.json().catch(() => ({}));
+    const { action, amount, modelId } = body || {};
 
-    // 1. Nạp tiền vào tài khoản (khóa chế độ tự cộng tiền khi đã bật Webhook Ngân Hàng thực tế)
+    // 1. Nạp thử (sandbox) — CHỈ bật khi ALLOW_SANDBOX_TOPUP=true (môi trường thử nghiệm).
+    //    Nạp tiền thật đi qua /api/payment/deposit + webhook ngân hàng.
     if (action === 'topup') {
-      const webhookConfigured = Boolean(
-        process.env.PAYMENT_WEBHOOK_SECRET ||
-          process.env.SEPAY_API_KEY ||
-          process.env.PAYOS_CHECKSUM_KEY ||
-          process.env.CASSO_SECURE_TOKEN
-      );
-      if (webhookConfigured && user.role !== 'admin') {
+      if (!isSandboxTopupEnabled()) {
         return NextResponse.json(
-          {
-            error:
-              'Hệ thống đối soát ngân hàng tự động đang bật. Vui lòng tạo mã VietQR tại cửa sổ Nạp Tiền để chuyển khoản!',
-          },
+          { error: 'Vui lòng tạo mã VietQR tại cửa sổ Nạp Tiền để chuyển khoản. Số dư sẽ tự cộng khi ngân hàng xác nhận.' },
           { status: 403 }
         );
       }
-
-      const topUpAmount = Math.max(1000, Math.min(50_000_000, Number(amount) || 50000));
-      const newBal = userWalletService.deposit(
-        topUpAmount,
-        user.role === 'admin' ? 'Nạp số dư ví quản trị (Admin)' : 'Nạp thử nghiệm ví Sandbox',
-        user.id
-      );
+      const topUpAmount = Math.max(1000, Math.min(5_000_000, Math.round(Number(amount) || 50000)));
+      const newBal = await userWalletService.deposit(topUpAmount, 'Nạp thử nghiệm ví Sandbox', user.id);
       return NextResponse.json({
         success: true,
-        message: `Nạp thành công ${topUpAmount.toLocaleString('vi-VN')} đ!`,
+        message: `Nạp thử thành công ${topUpAmount.toLocaleString('vi-VN')} đ!`,
         newBalanceVnd: newBal,
       });
     }
 
-    // 2. Mở khóa Profile In Pro (Phí: 1.000 VNĐ - cô lập theo từng userId)
+    // 2. Mở khóa Profile In Pro (phí 1.000 đ)
     if (action === 'unlock') {
-      const UNLOCK_COST = 1000;
-      if (!modelId) {
+      if (!modelId || typeof modelId !== 'string') {
         return NextResponse.json({ error: 'Thiếu modelId' }, { status: 400 });
       }
+      if (!expertProfileService.hasProfile(modelId)) {
+        return NextResponse.json({ error: 'Không tìm thấy profile in' }, { status: 404 });
+      }
+      const profile = expertProfileService.getProfile(modelId);
 
-      if (userWalletService.hasUnlocked(modelId, user.id)) {
-        const profile = expertProfileService.getProfile(modelId);
+      if (await userWalletService.hasUnlocked(modelId, user.id)) {
         return NextResponse.json({
           success: true,
           alreadyUnlocked: true,
           profile,
-          balanceVnd: userWalletService.getBalance(user.id),
-          unlockedProfileIds: userWalletService.getUnlockedProfiles(user.id),
+          balanceVnd: await userWalletService.getBalance(user.id),
+          unlockedProfileIds: await userWalletService.getUnlockedProfiles(user.id),
         });
       }
 
-      const result = userWalletService.unlock(modelId, UNLOCK_COST, user.id);
+      const result = await userWalletService.unlock(modelId, UNLOCK_COST, user.id);
       if (!result.success) {
         return NextResponse.json(
           {
             error: 'Số dư không đủ. Vui lòng nạp thêm tiền để mở khóa Profile Pro!',
-            balanceVnd: userWalletService.getBalance(user.id),
+            balanceVnd: await userWalletService.getBalance(user.id),
             requiredVnd: UNLOCK_COST,
           },
           { status: 402 }
         );
       }
 
-      const profile = expertProfileService.getProfile(modelId);
       return NextResponse.json({
         success: true,
         message: `Đã mở khóa thành công Profile In Chuyên Nghiệp (-1.000 đ)`,
         profile,
-        balanceVnd: userWalletService.getBalance(user.id),
-        unlockedProfileIds: userWalletService.getUnlockedProfiles(user.id),
+        balanceVnd: await userWalletService.getBalance(user.id),
+        unlockedProfileIds: await userWalletService.getUnlockedProfiles(user.id),
       });
     }
 
-    // 3. Khóa lại Profile In (Dành cho Demo tính năng - cô lập theo từng userId)
+    // 3. Khóa lại Profile In (hoàn 1.000 đ nếu thực sự đang mở khóa)
     if (action === 'lock') {
-      if (!modelId) {
+      if (!modelId || typeof modelId !== 'string') {
         return NextResponse.json({ error: 'Thiếu modelId' }, { status: 400 });
       }
-
-      userWalletService.lock(modelId, 1000, user.id);
-
+      await userWalletService.lock(modelId, UNLOCK_COST, user.id);
       return NextResponse.json({
         success: true,
         message: `Đã khóa lại Profile in mẫu (+1.000 đ hoàn lại)`,
-        balanceVnd: userWalletService.getBalance(user.id),
-        unlockedProfileIds: userWalletService.getUnlockedProfiles(user.id),
+        balanceVnd: await userWalletService.getBalance(user.id),
+        unlockedProfileIds: await userWalletService.getUnlockedProfiles(user.id),
       });
     }
 
     return NextResponse.json({ error: 'Action không hợp lệ' }, { status: 400 });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (err) {
+    return apiErrorResponse(err);
   }
 }
-

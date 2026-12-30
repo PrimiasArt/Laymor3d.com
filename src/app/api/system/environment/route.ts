@@ -8,7 +8,7 @@ export async function GET(req: NextRequest) {
       resolveRequestUser(req),
       configRepository.ensureHydratedAsync(),
     ]);
-    const isAdmin = Boolean(user && (user.role === 'admin' || user.username === 'hlcai_admin'));
+    const isAdmin = Boolean(user && user.role === 'admin');
     const config = configRepository.getConfig();
     return NextResponse.json({
       success: true,
@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
       configRepository.ensureHydratedAsync(),
     ]);
 
-    if (!user || (user.role !== 'admin' && user.username !== 'hlcai_admin')) {
+    if (!user || user.role !== 'admin') {
       return NextResponse.json(
         { error: 'Chỉ tài khoản Quản Trị Viên (Admin) mới có quyền chuyển đổi môi trường Staging / Official!' },
         { status: 403 }

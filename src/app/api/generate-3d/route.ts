@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { aiService } from '@/backend/services/ai/AIService';
 import { AIProviderType } from '@/backend/domain/models';
 import { isStrictAdmin, resolveRequestUser } from '@/backend/services/auth/sessionGuard';
+import { consumeRateLimit } from '@/backend/services/security/rateLimit';
 
 export async function POST(req: NextRequest) {
   try {
@@ -11,6 +12,16 @@ export async function POST(req: NextRequest) {
         { error: 'Vui lòng đăng nhập tài khoản LAYMOR để sử dụng tính năng Tạo Mô Hình 3D Bằng AI.' },
         { status: 401 }
       );
+    }
+
+    if (!isStrictAdmin(user)) {
+      const quota = await consumeRateLimit(`generate-3d:${user.id}`, 10, 60 * 60);
+      if (!quota.allowed) {
+        return NextResponse.json(
+          { error: 'Bạn đã dùng hết lượt tạo mô hình AI trong giờ này. Vui lòng thử lại sau.' },
+          { status: 429, headers: { 'Retry-After': String(quota.retryAfterSec) } }
+        );
+      }
     }
 
     const body = await req.json();

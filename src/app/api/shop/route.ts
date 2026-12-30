@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { shopService } from '@/backend/services/shop/ShopService';
-import { userWalletService } from '@/backend/services/wallet/UserWalletService';
 import { orderRepository } from '@/backend/repositories/OrderRepository';
-import { userRepository } from '@/backend/repositories/UserRepository';
+import { InsufficientBalanceError } from '@/backend/repositories/UserRepository';
+import { withdrawalRepository } from '@/modules/wallet-orders/backend/repositories/WithdrawalRepository';
 import { resolveRequestActiveUser } from '@/backend/services/auth/sessionGuard';
+import { priceCart } from '@/modules/shop/backend/cartPricing';
+import type { OrderPaymentMethod } from '@/backend/domain/order';
+import { apiErrorResponse, unauthorizedResponse } from '@/backend/services/http/apiError';
 
 export async function GET(req: NextRequest) {
   try {
@@ -23,7 +26,8 @@ export async function GET(req: NextRequest) {
     // Lấy danh sách sản phẩm của Seller
     if (action === 'get_seller_products') {
       const { user: activeUser } = await resolveRequestActiveUser(req);
-      const sellerId = searchParams.get('sellerId') || activeUser.id;
+      const sellerId = searchParams.get('sellerId') || activeUser?.id;
+      if (!sellerId) return unauthorizedResponse();
       const products = shopService.getSellerProducts(sellerId);
       return NextResponse.json({ success: true, products });
     }
@@ -41,16 +45,18 @@ export async function GET(req: NextRequest) {
     // Lấy danh sách yêu cầu rút tiền của Seller
     if (action === 'get_withdrawals') {
       const { user: activeUser } = await resolveRequestActiveUser(req);
+      if (!activeUser) return unauthorizedResponse();
       const sellerId = (activeUser.role === 'admin' || activeUser.role === 'mod')
         ? (searchParams.get('sellerId') || undefined)
         : activeUser.id;
-      const withdrawals = shopService.getSellerWithdrawals(sellerId);
+      const withdrawals = await withdrawalRepository.list(sellerId);
       return NextResponse.json({ success: true, withdrawals });
     }
 
     // Lấy kho tệp 3D cá nhân (Vault)
     if (action === 'get_user_assets') {
       const { user: activeUser } = await resolveRequestActiveUser(req);
+      if (!activeUser) return unauthorizedResponse();
       const userId =
         activeUser.role === 'admin' || activeUser.role === 'mod'
           ? searchParams.get('userId') || activeUser.id
@@ -109,27 +115,37 @@ export async function GET(req: NextRequest) {
       models,
       inventoryStats,
     });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Lỗi server khi lấy dữ liệu shop' }, { status: 500 });
+  } catch (error) {
+    return apiErrorResponse(error, 'Lỗi server khi lấy dữ liệu shop');
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
-    await Promise.all([shopService.ensureHydrated(), orderRepository.ensureHydrated()]);
+    await shopService.ensureHydrated();
     const { user: activeUser } = await resolveRequestActiveUser(req);
-    const body = await req.json();
-    const { action } = body;
+    if (!activeUser) {
+      return unauthorizedResponse('Vui lòng đăng nhập để đặt hàng và quản lý tài khoản.');
+    }
+    const body = await req.json().catch(() => ({}));
+    const { action } = body || {};
 
-    // 1. THANH TOÁN ĐƠN HÀNG (Kiểm tra tồn kho vật tư -> Trừ ví -> Khấu trừ tồn kho & Lưu Neon Postgres)
+    // 1. THANH TOÁN ĐƠN HÀNG: giá & tổng tiền luôn tính lại ở server, client chỉ gửi id + số lượng.
     if (action === 'checkout') {
-      const { items, totalAmountVnd, customerInfo, paymentMethod } = body;
-      if (!items || !items.length) {
-        return NextResponse.json({ error: 'Giỏ hàng trống' }, { status: 400 });
+      const { customerInfo } = body;
+      const paymentMethod: OrderPaymentMethod =
+        body.paymentMethod === 'wallet' || body.paymentMethod === 'cod'
+          ? body.paymentMethod
+          : body.paymentMethod === 'momo'
+            ? 'momo'
+            : 'vietqr';
+
+      const priced = priceCart(body.items);
+      if ('error' in priced) {
+        return NextResponse.json({ error: priced.error }, { status: 400 });
       }
 
-      // Kiểm tra tồn kho thực tế trước khi thanh toán
-      const stockCheck = shopService.validateOrderStock(items);
+      const stockCheck = shopService.validateOrderStock(priced.items);
       if (!stockCheck.ok) {
         return NextResponse.json(
           { error: stockCheck.error || 'Sản phẩm trong giỏ hàng đã hết tồn kho.', outOfStock: true },
@@ -137,65 +153,47 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      // Nếu thanh toán bằng ví số dư (cô lập theo đúng activeUser.id)
-      if (paymentMethod === 'wallet') {
-        const deductResult = userWalletService.deduct(
-          Number(totalAmountVnd) || 0,
-          `Thanh toán đơn hàng Cửa hàng 3D Hub (${items.length} món)`,
-          activeUser.id
+      const customerName = String(customerInfo?.name || activeUser.name || '').trim().slice(0, 120);
+      const customerPhone = String(customerInfo?.phone || activeUser.phone || '').trim().slice(0, 20);
+      const customerAddress = String(customerInfo?.address || activeUser.address || '').trim().slice(0, 500);
+      if (!customerName || !customerPhone || !customerAddress) {
+        return NextResponse.json(
+          { error: 'Vui lòng nhập đầy đủ họ tên, số điện thoại và địa chỉ nhận hàng.' },
+          { status: 400 }
         );
+      }
 
-        if (!deductResult.success) {
-          const currentBalance = userWalletService.getBalance(activeUser.id);
+      let placed;
+      try {
+        placed = await orderRepository.placeOrder({
+          userId: activeUser.id,
+          customerName,
+          customerPhone,
+          customerAddress,
+          customerEmail: activeUser.email,
+          notes: customerInfo?.notes ? String(customerInfo.notes).slice(0, 1000) : undefined,
+          items: priced.items,
+          totalAmountVnd: priced.totalAmountVnd,
+          paymentMethod,
+          sellerPayouts: priced.sellerPayouts,
+        });
+      } catch (err) {
+        if (err instanceof InsufficientBalanceError) {
           return NextResponse.json(
             {
-              error: `Số dư ví không đủ (${currentBalance.toLocaleString('vi-VN')} đ). Vui lòng nạp thêm tiền!`,
-              balanceVnd: currentBalance,
+              error: `Số dư ví không đủ (${err.balanceVnd.toLocaleString('vi-VN')} đ). Vui lòng nạp thêm tiền!`,
+              balanceVnd: err.balanceVnd,
               needTopUp: true,
             },
             { status: 402 }
           );
         }
+        throw err;
       }
 
-      // Khấu trừ tồn kho vật tư thực tế và đồng bộ lên Neon Postgres
-      const deductedSkus = shopService.commitOrderStockDeduction(items);
-
-      // Tạo đơn hàng thực tế vào OrderRepository (Neon Postgres + Supabase KV)
-      const order = orderRepository.createOrder({
-        userId: activeUser.id,
-        customerName: customerInfo?.name || activeUser.name,
-        customerPhone: customerInfo?.phone || activeUser.phone || '0901234567',
-        customerAddress: customerInfo?.address || activeUser.address || 'Hồ Chí Minh, Việt Nam',
-        customerEmail: activeUser.email,
-        notes: customerInfo?.notes,
-        items,
-        totalAmountVnd: Number(totalAmountVnd) || 0,
-        paymentMethod: paymentMethod || 'wallet',
-        paymentStatus: paymentMethod === 'cod' ? 'pending' : 'paid',
-      });
-
-      // Tự động phân bổ ký quỹ Escrow cho Seller (Sàn giữ 8%, Seller nhận 92%)
-      const sellerPayouts: Record<string, number> = {};
-      for (const item of items) {
-        if (item.sellerId) {
-          const itemTotal = (item.priceVnd || 0) * (item.quantity || 1);
-          const sellerNet = Math.round(itemTotal * 0.92);
-          sellerPayouts[item.sellerId] = (sellerPayouts[item.sellerId] || 0) + sellerNet;
-        }
-      }
-
-      for (const [sellerId, payoutAmount] of Object.entries(sellerPayouts)) {
-        userRepository.addSellerPendingBalance(sellerId, payoutAmount);
-        userRepository.addTransaction({
-          userId: sellerId,
-          amountVnd: payoutAmount,
-          type: 'order_payment',
-          method: 'wallet',
-          status: 'completed',
-          description: `Ký quỹ doanh thu đơn hàng #${order.id} (sau 8% phí sàn)`,
-        });
-      }
+      // Khấu trừ tồn kho vật tư sau khi đơn đã được ghi nhận
+      const deductedSkus = shopService.commitOrderStockDeduction(priced.items);
+      const { order, newBalanceVnd } = placed;
 
       return NextResponse.json({
         success: true,
@@ -203,11 +201,15 @@ export async function POST(req: NextRequest) {
         order,
         deductedSkus,
         inventoryStats: shopService.getInventoryStats(),
-        message: 'Đặt hàng thành công!',
+        message:
+          order.paymentStatus === 'paid'
+            ? 'Đặt hàng thành công!'
+            : 'Đã ghi nhận đơn hàng. Đơn sẽ được xử lý sau khi LAYMOR xác nhận thanh toán.',
         totalAmountVnd: order.totalAmountVnd,
-        newBalanceVnd: userWalletService.getBalance(activeUser.id),
+        newBalanceVnd,
         paymentMethod,
-        itemsCount: items.length,
+        paymentStatus: order.paymentStatus,
+        itemsCount: priced.items.length,
         createdAt: order.createdAt,
       });
     }
@@ -236,45 +238,39 @@ export async function POST(req: NextRequest) {
     // 3. SELLER YÊU CẦU RÚT TIỀN (Settlement & Withdrawal)
     if (action === 'request_withdrawal') {
       const { amountVnd, bankName, bankAccount, accountHolder, notes } = body;
-
-      const numAmount = Number(amountVnd);
-      if (!numAmount || numAmount < 50000) {
+      const numAmount = Math.round(Number(amountVnd));
+      if (!Number.isFinite(numAmount) || numAmount < 50000) {
         return NextResponse.json({ error: 'Số tiền rút tối thiểu là 50.000 đ' }, { status: 400 });
       }
-
-      const currentBal = userWalletService.getBalance(activeUser.id);
-      if (currentBal < numAmount) {
-        return NextResponse.json(
-          {
-            error: `Số dư ví khả dụng không đủ (${currentBal.toLocaleString('vi-VN')} đ)`,
-          },
-          { status: 400 }
-        );
+      if (!bankName || !bankAccount) {
+        return NextResponse.json({ error: 'Vui lòng nhập ngân hàng và số tài khoản nhận tiền.' }, { status: 400 });
       }
 
-      // Trừ số dư khả dụng của Seller (cô lập theo activeUser.id)
-      userWalletService.deduct(
-        numAmount,
-        `Yêu cầu rút tiền về ${bankName} (${bankAccount})`,
-        activeUser.id
-      );
-
-      const withdrawal = shopService.createWithdrawalRequest({
-        sellerId: activeUser.id,
-        sellerName: activeUser.name,
-        amountVnd: numAmount,
-        bankName,
-        bankAccount,
-        accountHolder: accountHolder || activeUser.name,
-        notes,
-      });
-
-      return NextResponse.json({
-        success: true,
-        message: 'Đã tạo yêu cầu rút tiền thành công! Sàn sẽ phê duyệt và chuyển khoản trong vòng 24h.',
-        withdrawal,
-        newBalanceVnd: userWalletService.getBalance(activeUser.id),
-      });
+      try {
+        const { withdrawal, newBalanceVnd } = await withdrawalRepository.create({
+          sellerId: activeUser.id,
+          sellerName: activeUser.name,
+          amountVnd: numAmount,
+          bankName: String(bankName),
+          bankAccount: String(bankAccount),
+          accountHolder: String(accountHolder || activeUser.name),
+          notes,
+        });
+        return NextResponse.json({
+          success: true,
+          message: 'Đã tạo yêu cầu rút tiền thành công! Sàn sẽ phê duyệt và chuyển khoản trong vòng 24h.',
+          withdrawal,
+          newBalanceVnd,
+        });
+      } catch (err) {
+        if (err instanceof InsufficientBalanceError) {
+          return NextResponse.json(
+            { error: `Số dư ví khả dụng không đủ (${err.balanceVnd.toLocaleString('vi-VN')} đ)` },
+            { status: 400 }
+          );
+        }
+        throw err;
+      }
     }
 
     // 4. QUẢN LÝ TỆP 3D CÁ NHÂN (USER 3D ASSETS VAULT)
@@ -283,8 +279,8 @@ export async function POST(req: NextRequest) {
 
       if (subAction === 'add') {
         const asset = shopService.addUserAsset({
+          ...(body.assetData || {}),
           userId: activeUser.id,
-          ...body.assetData,
         });
         return NextResponse.json({
           success: true,
@@ -429,12 +425,15 @@ export async function POST(req: NextRequest) {
 
     // 7. DUYỆT LỆNH RÚT TIỀN CỦA SELLER (ADMIN & MOD)
     if (action === 'approve_withdrawal') {
+      if (activeUser.role !== 'admin') {
+        return NextResponse.json({ error: 'Chỉ Admin được xác nhận giải ngân.' }, { status: 403 });
+      }
       const { withdrawalId } = body;
       if (!withdrawalId) {
         return NextResponse.json({ error: 'Thiếu mã lệnh rút tiền' }, { status: 400 });
       }
 
-      const ok = shopService.approveWithdrawal(withdrawalId);
+      const ok = await withdrawalRepository.approve(String(withdrawalId));
       if (!ok) {
         return NextResponse.json({ error: 'Không tìm thấy lệnh rút tiền hoặc đã xử lý' }, { status: 404 });
       }
@@ -446,7 +445,7 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ error: 'Action không hợp lệ' }, { status: 400 });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Lỗi xử lý yêu cầu shop' }, { status: 500 });
+  } catch (error) {
+    return apiErrorResponse(error, 'Lỗi xử lý yêu cầu shop');
   }
 }

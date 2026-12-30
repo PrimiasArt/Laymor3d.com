@@ -280,3 +280,19 @@ git -c safe.directory=* log -n 5 --oneline
 - Chạy môi trường phát triển đầy đủ:
   - Web chính + API (`http://localhost:3000`): `cmd /c "npm run dev"`
   - Build trọn bộ `3dsim` + `Next.js` trước khi commit/deploy: `cmd /c "npm run build:all"`
+
+---
+
+## 8. Cập Nhật 2026-12-30 — Vá Bảo Mật & Chuyển Tầng Lưu Trữ Tiền/Tài Khoản Sang Bảng Quan Hệ
+
+> Các mục dưới đây THAY THẾ mô tả cũ ở phần 3 & 5 nếu mâu thuẫn.
+
+- **Lưu trữ**: users / ví / giao dịch / đơn hàng / lệnh rút tiền / profile đã mở khóa / rate limit nằm trong các bảng `lm_*` (định nghĩa + migration tự chạy tại `src/backend/db/schema.ts`). Không còn giữ trong RAM và không ghi đè snapshot JSONB (`laymor_users_store`, `laymor_orders_store` chỉ còn để nhập 1 lần, cờ `lm_meta.legacy_import_v1`). Tài khoản / đơn / giao dịch mẫu KHÔNG được nhập.
+- **Quy tắc tiền**: mọi cộng/trừ ví là 1 câu SQL nguyên tử hoặc `db.transaction([...])`; số dư có `CHECK (>= 0)`; mã tham chiếu ngân hàng `external_ref` UNIQUE; giá giỏ hàng tính lại ở server (`src/modules/shop/backend/cartPricing.ts`), không tin `priceVnd` / `totalAmountVnd` từ client. Đơn chuyển khoản/COD tạo ở trạng thái `pending`, chỉ đơn trả bằng ví là `paid`.
+- **Dev không có DATABASE_URL**: tự dùng PGlite (`.pglite-dev/`). Production thiếu DB ⇒ API trả 503.
+- **Admin chính** (`usr-admin-1`) tạo từ env `ADMIN_USERNAME` + `ADMIN_PASSWORD_HASH` (`npm run admin:hash`). Mật khẩu `hlcai_admin` cũ đã vô hiệu. Phân quyền chỉ theo `role` (không theo username). Mod không được đổi role / tạo user / chỉnh Admin.
+- **Phiên đăng nhập**: bắt buộc `AUTH_SECRET` ≥ 32 ký tự trên production; token chỉ dùng để nhận diện `id`, quyền đọc lại từ DB mỗi request. Khách chưa đăng nhập ⇒ `user = null` (không còn "khách hàng mặc định").
+- **Thanh toán**: thông tin ngân hàng lấy từ `NEXT_PUBLIC_PAYMENT_BANK_*`; nạp thử chỉ khi `ALLOW_SANDBOX_TOPUP=true`.
+- **Fly.io worker đã NGỪNG** (tài khoản bị khóa do thanh toán); cắt lớp dùng OrcaSlicer WASM trên trình duyệt. Server chỉ gọi worker khi đặt `CLOUD_SLICER_WORKER_URL` (không còn mặc định fly.dev). Thư mục `cloud-slicer-worker/` đã xóa khỏi repo (2026-12-30), lấy lại từ lịch sử git nếu cần. Thông tin Fly ở phần 1–2 đã lỗi thời.
+- **Test**: `npm test` (PGlite, `tests/money-flows.test.ts`).
+- **Còn tồn**: catalog / tồn kho / seller products / vault vẫn ở `ShopService` (RAM + snapshot JSONB); trang pháp lý; CI; Sentry; SEO.

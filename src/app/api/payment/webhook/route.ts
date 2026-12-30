@@ -149,24 +149,15 @@ function extractBankEvents(body: any): NormalizedBankEvent[] {
 }
 
 export async function GET() {
-  const configured = Boolean(
-    process.env.SEPAY_API_KEY ||
-      process.env.CASSO_SECURE_TOKEN ||
-      process.env.PAYOS_CHECKSUM_KEY ||
-      process.env.PAYMENT_WEBHOOK_SECRET
-  );
-  return NextResponse.json({
-    success: true,
-    endpoint: '/api/payment/webhook',
-    configured,
-    supportedProviders: ['SePay', 'Casso', 'PayOS', 'VietQR-Generic'],
-  });
+  return NextResponse.json({ success: true, endpoint: '/api/payment/webhook' });
 }
 
 export async function POST(req: NextRequest) {
   try {
-    await userRepository.ensureHydrated();
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ success: false, error: 'Payload không hợp lệ' }, { status: 400 });
+    }
 
     const auth = verifyWebhookAuth(req, body);
     if (!auth.ok) {
@@ -182,18 +173,16 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const processedResults: Array<Record<string, any>> = [];
+    const processedResults: Array<Record<string, unknown>> = [];
 
     for (const ev of events) {
-      if (ev.referenceCode && userRepository.hasProcessedExternalReference(ev.referenceCode)) {
-        processedResults.push({
-          referenceCode: ev.referenceCode,
-          status: 'ignored_duplicate',
-        });
+      const externalRef = ev.referenceCode ? `${ev.gateway}:${ev.referenceCode}` : '';
+      if (externalRef && (await userRepository.hasProcessedExternalReference(externalRef))) {
+        processedResults.push({ referenceCode: ev.referenceCode, status: 'ignored_duplicate' });
         continue;
       }
 
-      const pendingTx = userRepository.findPendingDepositByTransferContent(ev.transferContent);
+      const pendingTx = await userRepository.findPendingDepositByTransferContent(ev.transferContent);
       if (!pendingTx) {
         processedResults.push({
           referenceCode: ev.referenceCode,
@@ -214,11 +203,17 @@ export async function POST(req: NextRequest) {
         continue;
       }
 
-      const refLabel = ev.referenceCode || `${ev.gateway.toUpperCase()}-${Date.now()}`;
-      const result = userRepository.completeTransaction(pendingTx.id, refLabel);
+      // Không có mã tham chiếu => dùng id giao dịch nội bộ (trạng thái pending->completed vẫn chỉ đổi được 1 lần).
+      const refLabel = externalRef || `${ev.gateway}:${pendingTx.id}`;
+      const result = await userRepository.completeDeposit(pendingTx.id, refLabel);
 
-      if (isNeonConfigured()) {
-        executeNeonQuery(
+      if (result.duplicateRef) {
+        processedResults.push({ referenceCode: ev.referenceCode, status: 'ignored_duplicate' });
+        continue;
+      }
+
+      if (result.ok && !result.alreadyCompleted && isNeonConfigured()) {
+        await executeNeonQuery(
           `INSERT INTO system_audit_logs (module_name, action, operator_id, details)
            VALUES ('payment_webhook', 'vietqr_auto_credit', $1, $2::jsonb);`,
           [
@@ -231,16 +226,14 @@ export async function POST(req: NextRequest) {
               receivedVnd: ev.amountVnd,
             }),
           ]
-        ).catch(() => {});
+        ).catch((err) => console.error('[Webhook] Không ghi được audit log:', err));
       }
 
       processedResults.push({
         transactionId: pendingTx.id,
-        userId: pendingTx.userId,
-        creditedVnd: pendingTx.amountVnd,
-        newBalanceVnd: result.newBalanceVnd,
+        creditedVnd: result.ok && !result.alreadyCompleted ? pendingTx.amountVnd : 0,
         referenceCode: refLabel,
-        status: result.alreadyCompleted ? 'already_completed' : 'credited',
+        status: !result.ok ? 'failed' : result.alreadyCompleted ? 'already_completed' : 'credited',
       });
     }
 
@@ -249,10 +242,8 @@ export async function POST(req: NextRequest) {
       matchedCount: processedResults.filter((r) => r.status === 'credited').length,
       results: processedResults,
     });
-  } catch (err: any) {
-    return NextResponse.json(
-      { success: false, error: err.message || 'Lỗi xử lý Webhook ngân hàng' },
-      { status: 500 }
-    );
+  } catch (err) {
+    console.error('[Webhook] Lỗi xử lý webhook ngân hàng:', err);
+    return NextResponse.json({ success: false, error: 'Lỗi xử lý Webhook ngân hàng' }, { status: 500 });
   }
 }

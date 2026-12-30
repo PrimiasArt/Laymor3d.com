@@ -7,6 +7,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { unzipSync, strFromU8 } from 'three/examples/jsm/libs/fflate.module.js';
 import { isInternalStaff, resolveRequestUser } from '@/backend/services/auth/sessionGuard';
+import { consumeRateLimit, getClientIp } from '@/backend/services/security/rateLimit';
 
 const execFileAsync = promisify(execFile);
 
@@ -36,10 +37,8 @@ export interface INativeSupportData {
 }
 
 function getCloudWorkerConfig(): { url: string | null; apiKey: string } {
-  const raw = (
-    process.env.CLOUD_SLICER_WORKER_URL ||
-    'https://laymor3d-slicer-worker.fly.dev'
-  )
+  // Không còn worker mặc định (Fly.io đã ngừng). Chỉ gọi worker khi cấu hình tường minh.
+  const raw = (process.env.CLOUD_SLICER_WORKER_URL || '')
     .trim()
     .replace(/\/+$/, '');
   return {
@@ -1117,16 +1116,36 @@ export async function POST(
   // 1. POST /api/slicer/upload-and-slice
   if (endpoint === 'upload-and-slice') {
     try {
-      const rawFileName = req.nextUrl.searchParams.get('name') || 'uploaded_model.3mf';
+      const rawFileName = path.basename(req.nextUrl.searchParams.get('name') || 'uploaded_model.3mf').slice(0, 200);
+      const { user } = await resolveRequestUser(req);
+      const staff = isInternalStaff(user);
+      // Khách: chỉ dùng tầng dữ liệu dựng sẵn (không tốn tài nguyên worker), file tối đa 4MB.
+      const maxBytes = staff ? 50 * 1024 * 1024 : 4 * 1024 * 1024;
+      const declaredBytes = Number(req.headers.get('content-length') || 0);
+      if (declaredBytes > maxBytes) {
+        return NextResponse.json({ success: false, error: 'File quá lớn.' }, { status: 413 });
+      }
+      const quota = await consumeRateLimit(
+        `slicer-upload:${user?.id || getClientIp(req)}`,
+        staff ? 120 : 15,
+        10 * 60
+      );
+      if (!quota.allowed) {
+        return NextResponse.json(
+          { success: false, error: 'Bạn đang tải file quá nhanh. Vui lòng thử lại sau ít phút.' },
+          { status: 429, headers: { 'Retry-After': String(quota.retryAfterSec) } }
+        );
+      }
       const arrayBuf = await req.arrayBuffer();
+      if (arrayBuf.byteLength > maxBytes) {
+        return NextResponse.json({ success: false, error: 'File quá lớn.' }, { status: 413 });
+      }
       const fileBuffer = Buffer.from(arrayBuf);
 
-      // Tier 1: Forward to Docker Headless OrcaSlicer / Bambu Cloud Worker if configured
-      const cloudResult = await tryForwardBufferToCloudWorker(
-        rawFileName,
-        fileBuffer,
-        req.nextUrl.searchParams
-      );
+      // Tier 1: Forward to Docker Headless OrcaSlicer / Bambu Cloud Worker (chỉ nhân sự nội bộ)
+      const cloudResult = staff
+        ? await tryForwardBufferToCloudWorker(rawFileName, fileBuffer, req.nextUrl.searchParams)
+        : null;
       if (cloudResult) {
         return NextResponse.json({
           ...cloudResult,
@@ -1135,7 +1154,7 @@ export async function POST(
       }
 
       // Tier 2: Execute real local installed Bambu Studio / OrcaSlicer / PrusaSlicer CLI if binary exists on host
-      const slicers = detectSlicers();
+      const slicers = staff ? detectSlicers() : [];
       const nativeCandidate = slicers.find((s) => s.hasNativeBinary);
       if (nativeCandidate) {
         const localCliResult = await tryExecuteLocalNativeCli(
@@ -1204,10 +1223,8 @@ export async function POST(
         supportLinesCount: supportData.totalMoves || 24680,
       });
     } catch (err: any) {
-      return NextResponse.json(
-        { success: false, error: err?.message || 'Lỗi xử lý file tải lên' },
-        { status: 500 }
-      );
+      console.error('[Slicer] upload-and-slice lỗi:', err);
+      return NextResponse.json({ success: false, error: 'Lỗi xử lý file tải lên' }, { status: 500 });
     }
   }
 

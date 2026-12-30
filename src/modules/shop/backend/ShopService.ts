@@ -42,65 +42,10 @@ class ShopService {
   private neonTableReady = false;
 
 
-  private sellerWithdrawals: ISellerWithdrawal[] = [
-    {
-      id: 'wdr-101',
-      sellerId: 'usr-seller-1',
-      sellerName: 'Hoàng 3D Maker',
-      amountVnd: 500000,
-      bankName: 'MBBank (Quân Đội)',
-      bankAccount: '0901234567',
-      accountHolder: 'NGUYEN HOANG LONG',
-      status: 'completed',
-      createdAt: '2026-10-06T09:00:00.000Z',
-      completedAt: '2026-10-06T10:30:00.000Z',
-      notes: 'Đã giải ngân qua VietQR Napas 24/7',
-    },
-    {
-      id: 'wdr-102',
-      sellerId: 'usr-seller-1',
-      sellerName: 'Hoàng 3D Maker',
-      amountVnd: 1200000,
-      bankName: 'Techcombank',
-      bankAccount: '19036789123',
-      accountHolder: 'NGUYEN HOANG LONG',
-      status: 'completed',
-      createdAt: '2026-09-28T14:20:00.000Z',
-      completedAt: '2026-09-28T15:10:00.000Z',
-      notes: 'Quyết toán doanh thu bán file 3D tháng 9',
-    },
-  ];
+  /** @deprecated Lệnh rút tiền đã chuyển sang bảng lm_withdrawals (WithdrawalRepository). */
+  private sellerWithdrawals: ISellerWithdrawal[] = [];
 
-  private userAssets: IUser3DAsset[] = [
-    {
-      id: 'asset-init-1',
-      userId: 'usr-admin-1',
-      name: 'Cyberpunk Articulated Dragon V3',
-      thumbnailUrl: '/thumbnails/dragon.svg',
-      glbUrl: '/models/dragon.glb',
-      stlUrl: '/models/dragon.stl',
-      fileFormat: '.GLB / .STL',
-      dimensionsMm: { x: 120, y: 85, z: 45 },
-      weightGrams: 95,
-      createdAt: '2026-10-05T08:30:00.000Z',
-      engineUsed: 'TripoSR Fast AI',
-      isPublishedToShop: true,
-    },
-    {
-      id: 'asset-init-2',
-      userId: 'usr-admin-1',
-      name: 'Khay Đựng Pin Gridfinity 18650',
-      thumbnailUrl: '/thumbnails/gridfinity.svg',
-      glbUrl: '/models/gridfinity.glb',
-      stlUrl: '/models/gridfinity.stl',
-      fileFormat: '.STL',
-      dimensionsMm: { x: 84, y: 84, z: 42 },
-      weightGrams: 45,
-      createdAt: '2026-10-07T14:15:00.000Z',
-      engineUsed: 'Hunyuan 3D Pro',
-      isPublishedToShop: false,
-    },
-  ];
+  private userAssets: IUser3DAsset[] = [];
 
   constructor() {
     this.hydrateFromCloudStore();

@@ -3,7 +3,7 @@ import { configRepository } from '@/backend/repositories/ConfigRepository';
 import { resolveRequestUser } from '@/backend/services/auth/sessionGuard';
 
 function isStrictAdmin(user: Awaited<ReturnType<typeof resolveRequestUser>>['user']): boolean {
-  return Boolean(user && (user.role === 'admin' || user.username === 'hlcai_admin'));
+  return Boolean(user && user.role === 'admin');
 }
 
 export async function GET(req: NextRequest) {

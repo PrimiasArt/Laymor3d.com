@@ -262,8 +262,8 @@ export async function POST(
       return NextResponse.json(status);
     }
 
-    const orders = orderRepository.getAllOrders();
-    const users = userRepository.getAllUsers();
+    const orders = await orderRepository.getAllOrders();
+    const users = await userRepository.getAllUsers();
     const result = await supabaseCloudService.syncAll(orders, users);
     return NextResponse.json(result);
   }

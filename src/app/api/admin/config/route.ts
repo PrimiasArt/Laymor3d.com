@@ -6,7 +6,7 @@ import { supabaseCloudService } from '@/backend/db/supabaseClient';
 import { auditLogRepository } from '@/backend/repositories/AuditLogRepository';
 
 function isStrictAdminUser(user: Awaited<ReturnType<typeof resolveRequestUser>>['user']): boolean {
-  return Boolean(user && (user.role === 'admin' || user.username === 'hlcai_admin'));
+  return Boolean(user && user.role === 'admin');
 }
 
 function buildBackendLabel(backend: string): string {

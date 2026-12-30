@@ -1,31 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { configRepository } from '@/backend/repositories/ConfigRepository';
 import { resolveRequestUser } from '@/backend/services/auth/sessionGuard';
-
-const RATE_WINDOW_MS = 5 * 60 * 1000;
-const RATE_MAX_REQUESTS = 40;
-const rateBuckets = new Map<string, number[]>();
-
-function checkRateLimit(bucketKey: string): boolean {
-  const now = Date.now();
-  const prev = rateBuckets.get(bucketKey) || [];
-  const active = prev.filter((ts) => now - ts < RATE_WINDOW_MS);
-  if (active.length >= RATE_MAX_REQUESTS) {
-    rateBuckets.set(bucketKey, active);
-    return false;
-  }
-  active.push(now);
-  rateBuckets.set(bucketKey, active);
-  return true;
-}
-
-function getClientIp(req: NextRequest): string {
-  return (
-    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    req.headers.get('x-real-ip') ||
-    'unknown'
-  );
-}
+import { consumeRateLimit } from '@/backend/services/security/rateLimit';
 
 function redactSecret(msg: string, secret?: string): string {
   let clean = msg || '';
@@ -156,7 +132,7 @@ export async function GET(req: NextRequest) {
       configRepository.ensureHydratedAsync(),
     ]);
     const apiKey = configRepository.getGeminiApiKey();
-    const isStrictAdmin = Boolean(user && (user.role === 'admin' || user.username === 'hlcai_admin'));
+    const isStrictAdmin = Boolean(user && user.role === 'admin');
 
     return NextResponse.json({
       success: true,
@@ -186,7 +162,7 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json().catch(() => ({}));
     const action = body.action === 'test' ? 'test' : 'generate';
-    const isStrictAdmin = Boolean(user && (user.role === 'admin' || user.username === 'hlcai_admin'));
+    const isStrictAdmin = Boolean(user && user.role === 'admin');
 
     if (action === 'test') {
       if (!isStrictAdmin) {
@@ -248,8 +224,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const bucketKey = `uid:${user.id}`;
-    if (!checkRateLimit(bucketKey)) {
+    const quota = await consumeRateLimit(`gemini:${user.id}`, 40, 5 * 60);
+    if (!quota.allowed) {
       return NextResponse.json(
         {
           ok: false,

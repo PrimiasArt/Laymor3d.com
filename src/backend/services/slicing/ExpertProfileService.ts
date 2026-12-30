@@ -295,6 +295,10 @@ export const EXPERT_PRINT_PROFILES: Record<string, IExpertPrintProfile> = {
 };
 
 export class ExpertProfileService {
+  hasProfile(modelId: string): boolean {
+    return Object.prototype.hasOwnProperty.call(EXPERT_PRINT_PROFILES, modelId);
+  }
+
   getProfile(modelId: string): IExpertPrintProfile {
     return EXPERT_PRINT_PROFILES[modelId] || EXPERT_PRINT_PROFILES.benchy;
   }

@@ -203,7 +203,7 @@ Trang báo cáo tiến độ tương tác đặt tại:
 ### 📋 Bản Cập Nhật Trước Đó (v2.5.0 - 11/2026)
 
 1. **Hệ thống Tree Support 3.0 & Triển Khai Thành Công Cloud Slicer Worker Trên Fly.io (`https://laymor3d-slicer-worker.fly.dev`)**:
-   - **Cloud Slicer Worker (`cloud-slicer-worker/`)**: Đã đóng gói và triển khai trực tiếp nhân C++ **OrcaSlicer v2.2.0** (kèm bộ giải phẳng đệ quy `loadAndFlattenBblProfile` cho 3 cấu hình gốc `Bambu Lab P1S 0.4 nozzle`, `0.20mm Standard @BBL X1C`, `Bambu PLA Basic @BBL X1C`) kết hợp **PrusaSlicer C++ CLI** lên cụm máy chủ **Fly.io Singapore (`sin`)** với cơ chế **Scale-to-Zero** (`min_machines_running = 0`), kết nối tự động với `https://laymor3dcom.vercel.app`.
+   - **Cloud Slicer Worker (đã ngừng)**: Worker OrcaSlicer/PrusaSlicer trên Fly.io đã dừng (tài khoản bị khóa do thanh toán) và mã nguồn `cloud-slicer-worker/` đã xóa khỏi repo ngày 2026-12-30. Cắt lớp hiện chạy bằng OrcaSlicer C++ WASM trên trình duyệt.
    - **Tree Support 3.0 (`supportGenerator.ts` & `SupportBuilder.ts`)**: Nâng độ phân giải lưới 2D SDF lên `108×108`, tự động cho phép nhánh bị bệ mẫu rộng chắn đường hạ cánh xuống mặt phẳng mẫu (`canFallbackLandOnModel`), khóa tâm ngọn cành (`spawnOffset <= 2.2mm`) đỡ trúng miếng đệm `interfacePads` và làm thon mượt vỏ cây 3D.
    - **Hiển thị Tree Support 2 Tầng & Cô lập theo từng chi tiết (Per-Part Isolation)**: Hỗ trợ tệp `.3MF` nhiều chi tiết (Multi-Part) và nhiều bàn in (Multi-Plate).
 2. **Tùy Chọn Xuất Tệp `.3MF` / `.STL` Kèm Hoặc Không Kèm Tree Support (`ExportProfileModal.tsx`, `slicerExporter.ts`)**:

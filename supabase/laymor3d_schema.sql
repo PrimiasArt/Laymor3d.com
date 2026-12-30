@@ -114,23 +114,14 @@ ALTER TABLE public.laymor_products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.print_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.profiles_3d ENABLE ROW LEVEL SECURITY;
 
+-- KHÔNG tạo policy cho anon/authenticated: chỉ server (service_role, vốn bỏ qua RLS) được đọc/ghi.
+-- Chạy các lệnh dưới đây trên Supabase SQL Editor để gỡ các policy mở toàn quyền cũ:
 DROP POLICY IF EXISTS "Public Full Access on laymor_kv_store" ON public.laymor_kv_store;
-CREATE POLICY "Public Full Access on laymor_kv_store" ON public.laymor_kv_store FOR ALL USING (true) WITH CHECK (true);
-
 DROP POLICY IF EXISTS "Public Full Access on laymor_orders" ON public.laymor_orders;
-CREATE POLICY "Public Full Access on laymor_orders" ON public.laymor_orders FOR ALL USING (true) WITH CHECK (true);
-
 DROP POLICY IF EXISTS "Public Full Access on laymor_users" ON public.laymor_users;
-CREATE POLICY "Public Full Access on laymor_users" ON public.laymor_users FOR ALL USING (true) WITH CHECK (true);
-
 DROP POLICY IF EXISTS "Public Full Access on laymor_products" ON public.laymor_products;
-CREATE POLICY "Public Full Access on laymor_products" ON public.laymor_products FOR ALL USING (true) WITH CHECK (true);
-
 DROP POLICY IF EXISTS "Public Full Access on print_sessions" ON public.print_sessions;
-CREATE POLICY "Public Full Access on print_sessions" ON public.print_sessions FOR ALL USING (true) WITH CHECK (true);
-
 DROP POLICY IF EXISTS "Public Full Access on profiles_3d" ON public.profiles_3d;
-CREATE POLICY "Public Full Access on profiles_3d" ON public.profiles_3d FOR ALL USING (true) WITH CHECK (true);
 
 -- 8. INDEX TỐI ƯU HIỆU NĂNG TRUY VẤN
 CREATE INDEX IF NOT EXISTS idx_laymor_orders_user_id ON public.laymor_orders(user_id);

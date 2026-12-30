@@ -2,9 +2,22 @@ import { NextRequest, NextResponse } from 'next/server';
 import { aiSlicingProfileService } from '@/backend/services/slicing/AISlicingProfileService';
 import { obsidianVaultService } from '@/backend/services/knowledge/ObsidianVaultService';
 import { configRepository } from '@/backend/repositories/ConfigRepository';
+import { resolveRequestUser } from '@/backend/services/auth/sessionGuard';
+import { consumeRateLimit } from '@/backend/services/security/rateLimit';
 
 export async function POST(req: NextRequest) {
   try {
+    const { user: caller } = await resolveRequestUser(req);
+    if (!caller) {
+      return NextResponse.json({ error: 'Vui lòng đăng nhập để dùng phân tích AI.', requireLogin: true }, { status: 401 });
+    }
+    const quota = await consumeRateLimit(`ai-analyze:${caller.id}`, 20, 600);
+    if (!quota.allowed) {
+      return NextResponse.json(
+        { error: 'Bạn đang dùng tính năng AI quá nhiều trong thời gian ngắn. Vui lòng thử lại sau ít phút.' },
+        { status: 429, headers: { 'Retry-After': String(quota.retryAfterSec) } }
+      );
+    }
     await configRepository.ensureHydratedAsync();
     const body = await req.json();
     const {
