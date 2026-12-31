@@ -64,9 +64,9 @@ export function CartDrawer({
   const [paymentMethod, setPaymentMethod] = useState<'wallet' | 'vietqr' | 'momo' | 'cod'>('wallet');
 
   // Customer Form
-  const [name, setName] = useState('Nguyễn Văn Khách');
-  const [phone, setPhone] = useState('0909887766');
-  const [address, setAddress] = useState('Số 45 Đường Lê Duẩn, Quận 1, TP. HCM');
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [address, setAddress] = useState('');
   const [notes, setNotes] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -106,7 +106,7 @@ export function CartDrawer({
     }
 
     if (isWalletInsufficient) {
-      setErrorMsg('Số dư ví 3D Hub không đủ. Vui lòng nạp thêm tiền hoặc chọn VietQR / MoMo / COD.');
+      setErrorMsg('Số dư ví LAYMOR không đủ. Vui lòng nạp thêm tiền hoặc chọn VietQR / MoMo / COD.');
       return;
     }
 

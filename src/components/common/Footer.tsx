@@ -291,9 +291,6 @@ export function Footer() {
             Halocom Ecommerce.
           </div>
           <div className="flex items-center gap-5">
-            <Link href="/overview" className="text-[#1D4ED8] font-bold hover:underline">
-              Báo Cáo Tiến Độ Dự Án (/overview)
-            </Link>
             <Link href="/about" className="hover:text-slate-900">
               Chính sách bảo mật
             </Link>

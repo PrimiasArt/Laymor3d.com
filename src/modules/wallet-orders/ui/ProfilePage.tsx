@@ -66,8 +66,8 @@ export default function ProfilePage() {
 
   // Form states for profile editing
   const [displayName, setDisplayName] = useState(currentUser?.name || '');
-  const [phone, setPhone] = useState(currentUser?.phone || '0901234567');
-  const [address, setAddress] = useState(currentUser?.address || '123 Đường Điện Biên Phủ, TP. Hồ Chí Minh');
+  const [phone, setPhone] = useState(currentUser?.phone || '');
+  const [address, setAddress] = useState(currentUser?.address || '');
   const [isSaving, setIsSaving] = useState(false);
 
   // 🟦 GIAI ĐOẠN 2: 3D ASSET VAULT CÁ NHÂN
@@ -367,12 +367,12 @@ export default function ProfilePage() {
                 <span>{currentUser?.email}</span>
                 <span className="text-white/30">•</span>
                 <Phone className="w-3.5 h-3.5 text-white/50" />
-                <span>{currentUser?.phone || '0901234567'}</span>
+                <span>{currentUser?.phone || 'Chưa cập nhật'}</span>
               </p>
 
               <p className="text-xs text-white/60 flex items-center gap-1.5">
                 <MapPin className="w-3.5 h-3.5 text-white/50" />
-                <span className="truncate max-w-md">{currentUser?.address || 'Hồ Chí Minh, Việt Nam'}</span>
+                <span className="truncate max-w-md">{currentUser?.address || 'Chưa cập nhật địa chỉ'}</span>
               </p>
             </div>
           </div>
@@ -484,6 +484,7 @@ export default function ProfilePage() {
                   <label className="text-xs font-semibold text-white/80 block">Số Điện Thoại</label>
                   <input
                     type="text"
+                    placeholder="Nhập số điện thoại"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     className="w-full px-4 py-2.5 rounded-xl bg-black/30 border border-white/15 text-xs text-white focus:outline-none"
@@ -504,6 +505,7 @@ export default function ProfilePage() {
                 <label className="text-xs font-semibold text-white/80 block">Địa Chỉ Giao Hàng Mặc Định</label>
                 <input
                   type="text"
+                  placeholder="Số nhà, đường, phường/xã, tỉnh/thành phố"
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-xl bg-black/30 border border-white/15 text-xs text-white focus:outline-none"

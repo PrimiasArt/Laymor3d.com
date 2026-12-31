@@ -68,9 +68,9 @@ export default function SellerPage() {
   // Modal rút tiền
   const [isWithdrawModalOpen, setIsWithdrawModalOpen] = useState(false);
   const [withdrawAmount, setWithdrawAmount] = useState(500000);
-  const [bankAccount, setBankAccount] = useState('0901234567');
-  const [bankName, setBankName] = useState('MBBank (Ngân hàng Quân Đội)');
-  const [accountHolder, setAccountHolder] = useState(currentUser?.name || 'HOÀNG 3D MAKER');
+  const [bankAccount, setBankAccount] = useState('');
+  const [bankName, setBankName] = useState('');
+  const [accountHolder, setAccountHolder] = useState(currentUser?.name || '');
   const [isSubmittingWithdraw, setIsSubmittingWithdraw] = useState(false);
 
   // Modal tạo sản phẩm mới
@@ -952,6 +952,7 @@ export default function SellerPage() {
                 <input
                   type="text"
                   required
+                  placeholder="Ví dụ: Vietcombank"
                   value={bankName}
                   onChange={(e) => setBankName(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-xl bg-black/30 border border-white/15 text-xs text-white focus:outline-none"
@@ -963,6 +964,7 @@ export default function SellerPage() {
                 <input
                   type="text"
                   required
+                  placeholder="Nhập số tài khoản nhận tiền"
                   value={bankAccount}
                   onChange={(e) => setBankAccount(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-xl bg-black/30 border border-white/15 text-xs text-white font-mono focus:outline-none"
