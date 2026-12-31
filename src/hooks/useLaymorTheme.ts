@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 
 export type ResolvedTheme = 'light' | 'dark';
 
@@ -47,50 +47,51 @@ export function applyDocumentTheme(override: ResolvedTheme | null): ResolvedThem
   return resolved;
 }
 
-export function useLaymorTheme() {
-  const [theme, setThemeState] = useState<ResolvedTheme>(() => {
-    if (typeof document !== 'undefined') {
-      const attr = document.documentElement.getAttribute('data-theme');
-      if (attr === 'dark' || attr === 'light') return attr;
-    }
-    return getStoredOverride() ?? getSystemTheme();
-  });
+function subscribeTheme(onChange: () => void): () => void {
+  const syncFromEnvironment = () => {
+    applyDocumentTheme(getStoredOverride());
+    onChange();
+  };
 
-  useEffect(() => {
-    const syncFromEnvironment = () => {
-      const next = applyDocumentTheme(getStoredOverride());
-      setThemeState(next);
-    };
+  syncFromEnvironment();
 
-    syncFromEnvironment();
-
-    const mql = window.matchMedia('(prefers-color-scheme: dark)');
-    const handleMediaChange = () => {
-      if (!getStoredOverride()) {
-        syncFromEnvironment();
-      }
-    };
-
-    const handleStorage = (e: StorageEvent) => {
-      if (!e.key || e.key === STORAGE_KEY_PRIMARY || e.key === STORAGE_KEY_SIM) {
-        syncFromEnvironment();
-      }
-    };
-
-    const handleCustom = () => {
+  const mql = window.matchMedia('(prefers-color-scheme: dark)');
+  const handleMediaChange = () => {
+    if (!getStoredOverride()) {
       syncFromEnvironment();
-    };
+    }
+  };
 
-    mql.addEventListener('change', handleMediaChange);
-    window.addEventListener('storage', handleStorage);
-    window.addEventListener(CUSTOM_EVENT_NAME, handleCustom);
+  const handleStorage = (e: StorageEvent) => {
+    if (!e.key || e.key === STORAGE_KEY_PRIMARY || e.key === STORAGE_KEY_SIM) {
+      syncFromEnvironment();
+    }
+  };
 
-    return () => {
-      mql.removeEventListener('change', handleMediaChange);
-      window.removeEventListener('storage', handleStorage);
-      window.removeEventListener(CUSTOM_EVENT_NAME, handleCustom);
-    };
-  }, []);
+  mql.addEventListener('change', handleMediaChange);
+  window.addEventListener('storage', handleStorage);
+  window.addEventListener(CUSTOM_EVENT_NAME, onChange);
+
+  return () => {
+    mql.removeEventListener('change', handleMediaChange);
+    window.removeEventListener('storage', handleStorage);
+    window.removeEventListener(CUSTOM_EVENT_NAME, onChange);
+  };
+}
+
+function getThemeSnapshot(): ResolvedTheme {
+  const attr = document.documentElement.getAttribute('data-theme');
+  if (attr === 'dark' || attr === 'light') return attr;
+  return getStoredOverride() ?? getSystemTheme();
+}
+
+// Must match the server-rendered HTML; React switches to the real theme after hydration.
+function getServerThemeSnapshot(): ResolvedTheme {
+  return 'light';
+}
+
+export function useLaymorTheme() {
+  const theme = useSyncExternalStore(subscribeTheme, getThemeSnapshot, getServerThemeSnapshot);
 
   const setExplicitTheme = useCallback((target: ResolvedTheme) => {
     const sys = getSystemTheme();
@@ -106,23 +107,12 @@ export function useLaymorTheme() {
     } catch {
       // Ignore storage restriction errors
     }
-    const resolved = applyDocumentTheme(nextOverride);
-    setThemeState(resolved);
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new Event(CUSTOM_EVENT_NAME));
-    }
+    applyDocumentTheme(nextOverride);
+    window.dispatchEvent(new Event(CUSTOM_EVENT_NAME));
   }, []);
 
   const toggleTheme = useCallback(() => {
-    const current: ResolvedTheme =
-      (typeof document !== 'undefined' &&
-      (document.documentElement.getAttribute('data-theme') === 'dark' ||
-        document.documentElement.getAttribute('data-theme') === 'light')
-        ? (document.documentElement.getAttribute('data-theme') as ResolvedTheme)
-        : null) ??
-      getStoredOverride() ??
-      getSystemTheme();
-
+    const current = getThemeSnapshot();
     const target: ResolvedTheme = current === 'dark' ? 'light' : 'dark';
     setExplicitTheme(target);
   }, [setExplicitTheme]);

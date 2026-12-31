@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // 3dsim has its own linter (oxlint); public/3dsim is its build output.
+    "3dsim/**",
+    "public/3dsim/**",
   ]),
 ]);
 
