@@ -1,5 +1,6 @@
 'use client';
 
+import { COMPANY_INFO } from '@/backend/domain/company';
 import React, { useState } from 'react';
 import Image from 'next/image';
 import {
@@ -176,7 +177,7 @@ export function CartDrawer({
                   Mã đơn hàng: #{completedOrder.orderId}
                 </p>
                 <p className="text-xs text-slate-600 mt-2 max-w-xs leading-relaxed">
-                  Đơn hàng thương mại đã được tiếp nhận bởi {commercial?.companyName || '3D Hub'}. Hệ thống tự động xuất phiếu bảo hành 1 đổi 1 và giao hàng trong 24h.
+                  Đơn hàng thương mại đã được tiếp nhận bởi {commercial?.companyName || COMPANY_INFO.companyName}. Hệ thống tự động xuất phiếu bảo hành 1 đổi 1 và giao hàng trong 24h.
                 </p>
               </div>
 
@@ -325,7 +326,7 @@ export function CartDrawer({
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
                             <Wallet className="w-4 h-4 text-emerald-600" />
-                            <span className="text-xs font-bold">Số Dư Ví 3D Hub</span>
+                            <span className="text-xs font-bold">Số Dư Ví LAYMOR</span>
                           </div>
                           <span className="text-xs font-bold text-emerald-700">
                             {balanceVnd.toLocaleString('vi-VN')} đ

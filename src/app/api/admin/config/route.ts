@@ -1,3 +1,4 @@
+import { COMPANY_INFO } from '@/backend/domain/company';
 import { NextRequest, NextResponse } from 'next/server';
 import { configRepository } from '@/backend/repositories/ConfigRepository';
 import { resolveRequestUser } from '@/backend/services/auth/sessionGuard';
@@ -40,11 +41,11 @@ export async function GET(req: NextRequest) {
         config: {
           environment: config.environment || 'official',
           commercial: {
-            brandName: config.commercial?.brandName || 'LAYMOR 3D',
-            companyName: config.commercial?.companyName || 'Công ty TNHH Halocom E-commerce',
-            hotline: config.commercial?.hotline || '0775015612',
-            supportEmail: config.commercial?.supportEmail || 'contact@laymor3d.com',
-            address: config.commercial?.address || '',
+            brandName: config.commercial?.brandName || COMPANY_INFO.brandName,
+            companyName: config.commercial?.companyName || COMPANY_INFO.companyName,
+            hotline: config.commercial?.hotline || COMPANY_INFO.hotline,
+            supportEmail: config.commercial?.supportEmail || COMPANY_INFO.supportEmail,
+            address: config.commercial?.address || COMPANY_INFO.address,
             warrantyPolicy: config.commercial?.warrantyPolicy || '',
             vatEnabled: config.commercial?.vatEnabled ?? true,
           },

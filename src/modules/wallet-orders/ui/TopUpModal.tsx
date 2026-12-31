@@ -187,7 +187,7 @@ export function TopUpModal({
             <Wallet className="w-6 h-6 text-[#0071E3]" />
           </div>
           <div>
-            <h3 className="text-xl font-semibold tracking-tight text-[#1D1D1F]">Ví Điện Tử 3D Hub</h3>
+            <h3 className="text-xl font-semibold tracking-tight text-[#1D1D1F]">Ví Điện Tử LAYMOR</h3>
             <p className="text-xs text-[#86868B] mt-0.5">
               Số dư hiện khả dụng: <strong className="text-[#1D1D1F] font-semibold text-sm">{currentBalanceVnd.toLocaleString('vi-VN')} đ</strong>
             </p>

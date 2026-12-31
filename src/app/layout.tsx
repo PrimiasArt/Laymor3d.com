@@ -13,7 +13,7 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 export const metadata: Metadata = {
   title: 'LAYMOR — From layers to form | Máy In 3D, Nhựa In & AI Studio',
   description:
-    'Hệ sinh thái in 3D toàn diện LAYMOR (Công ty TNHH Halocom E-commerce): Phân phối máy in 3D Bambu Lab, Creality, Snapmaker, Flashforge, Elegoo, nhựa in chính hãng, AI Studio 2D sang 3D và Mô phỏng in 3D.',
+    'Hệ sinh thái in 3D toàn diện LAYMOR (Công ty TNHH Halocom Ecommerce): Phân phối máy in 3D Bambu Lab, Creality, Snapmaker, Flashforge, Elegoo, nhựa in chính hãng, AI Studio 2D sang 3D và Mô phỏng in 3D.',
 };
 
 const THEME_INIT_SCRIPT = `(function(){try{var p=new URLSearchParams(location.search).get('theme');var s=(p==='dark'||p==='light')?p:(localStorage.getItem('laymor_theme')||localStorage.getItem('printsim_theme'));var m=document.querySelector('meta[name="color-scheme"]');if(m)m.content=(s==='dark'||s==='light')?s:'light dark';var r=(s==='dark'||s==='light')?s:(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.setAttribute('data-theme',r);document.documentElement.classList.toggle('dark',r==='dark');}catch(e){}})();`;

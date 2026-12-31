@@ -1,3 +1,4 @@
+import { COMPANY_INFO } from '@/backend/domain/company';
 import { NextRequest, NextResponse } from 'next/server';
 import { configRepository } from '@/backend/repositories/ConfigRepository';
 import { resolveRequestUser } from '@/backend/services/auth/sessionGuard';
@@ -14,14 +15,14 @@ export async function GET(req: NextRequest) {
       success: true,
       environment: config.environment || 'official',
       commercial: {
-        brandName: config.commercial?.brandName || '3D HUB VIETNAM',
-        companyName: config.commercial?.companyName || 'Công ty Cổ phần Công nghệ In 3D Hub',
-        hotline: config.commercial?.hotline || '1900 6833 - 0988.333.444',
-        supportEmail: config.commercial?.supportEmail || 'contact@3dhub.vn',
-        address: config.commercial?.address || 'Khu Công Nghệ Cao, TP. Thủ Đức, TP. Hồ Chí Minh',
+        brandName: config.commercial?.brandName || COMPANY_INFO.brandName,
+        companyName: config.commercial?.companyName || COMPANY_INFO.companyName,
+        hotline: config.commercial?.hotline || COMPANY_INFO.hotline,
+        supportEmail: config.commercial?.supportEmail || COMPANY_INFO.supportEmail,
+        address: config.commercial?.address || COMPANY_INFO.address,
         ...(isAdmin
           ? {
-              taxCode: config.commercial?.taxCode || '0318998822',
+              taxCode: config.commercial?.taxCode || COMPANY_INFO.taxCode,
               commercialMarginPercent: config.commercial?.commercialMarginPercent ?? 25,
             }
           : {}),

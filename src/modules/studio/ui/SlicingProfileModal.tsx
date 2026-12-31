@@ -62,7 +62,7 @@ export function SlicingProfileModal({ model, isOpen, onClose }: SlicingProfileMo
   const handleCopySummary = () => {
     if (!profile) return;
     const summary = `
-[THÔNG SỐ IN ORCASLICER CHUẨN - 3D HUB]
+[THÔNG SỐ IN ORCASLICER CHUẨN - LAYMOR]
 Mô hình: ${model.title}
 Máy in: ${profile.printerName}
 Vật liệu: ${profile.filamentType}

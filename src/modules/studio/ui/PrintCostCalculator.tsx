@@ -36,7 +36,7 @@ export function PrintCostCalculatorComponent({
   }, [filamentType, filamentWeightGrams, printTimeMinutes, printerWattage, supportConfig, marginMultiplier]);
 
   const handleCopyQuote = () => {
-    const text = `📋 BÁO GIÁ DỊCH VỤ IN 3D CHÍNH THỨC - 3D HUB VIETNAM
+    const text = `📋 BÁO GIÁ DỊCH VỤ IN 3D CHÍNH THỨC - LAYMOR
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 • Đơn vị: Công ty CP Công nghệ In 3D Hub
 • Hotline: 1900 6833

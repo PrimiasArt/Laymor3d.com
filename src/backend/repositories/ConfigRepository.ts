@@ -3,6 +3,7 @@ import path from 'path';
 import {
   ISystemConfig,
   DEFAULT_SYSTEM_CONFIG,
+  upgradeLegacyCommercial,
   IMaterialCostConfig,
   IOperationCostConfig,
   IAICostConfig,
@@ -34,10 +35,7 @@ class ConfigRepository {
       ...DEFAULT_SYSTEM_CONFIG,
       ...this.config,
       ...parsed,
-      commercial: {
-        ...DEFAULT_SYSTEM_CONFIG.commercial,
-        ...(parsed.commercial || this.config.commercial),
-      },
+      commercial: upgradeLegacyCommercial(parsed.commercial || this.config.commercial),
       materials: {
         ...DEFAULT_SYSTEM_CONFIG.materials,
         ...(parsed.materials || this.config.materials),

@@ -1,3 +1,4 @@
+import { COMPANY_INFO } from './company';
 import { UserRole } from './user';
 
 export type AppEnvironment = 'staging' | 'official';
@@ -18,16 +19,16 @@ export type SystemModuleKey =
 export type IModuleRoleMatrix = Record<SystemModuleKey, Record<UserRole, boolean>>;
 
 export interface ICommercialConfig {
-  brandName: string;            // '3D HUB VIETNAM'
-  companyName: string;          // 'Công ty Cổ phần Công nghệ In 3D Hub'
-  taxCode: string;              // '0318998822'
-  hotline: string;              // '1900 6833 - 0988.333.444'
-  supportEmail: string;         // 'contact@3dhub.vn'
-  address: string;              // 'Khu Công Nghệ Cao, TP. Thủ Đức, TP. Hồ Chí Minh'
+  brandName: string;            // 'LAYMOR'
+  companyName: string;          // Tên pháp lý, xem company.ts
+  taxCode: string;              // Mã số thuế
+  hotline: string;              // Hotline
+  supportEmail: string;         // Email hỗ trợ
+  address: string;              // Địa chỉ công ty
   bankAccount: {
     bankName: string;           // 'MBBank (Ngân hàng Quân Đội)'
-    accountNumber: string;      // '0901234567'
-    accountHolder: string;      // 'CONG TY CP CONG NGHE 3D HUB'
+    accountNumber: string;      // Số tài khoản
+    accountHolder: string;      // Tên chủ tài khoản
     bin: string;                // '970422'
   };
   commercialMarginPercent: number; // Tỷ lệ biên lợi nhuận thương mại (ví dụ: 25%)
@@ -81,22 +82,37 @@ export interface ISystemConfig {
 }
 
 export const DEFAULT_COMMERCIAL_CONFIG: ICommercialConfig = {
+  brandName: COMPANY_INFO.brandName,
+  companyName: COMPANY_INFO.companyName,
+  taxCode: COMPANY_INFO.taxCode,
+  hotline: COMPANY_INFO.hotline,
+  supportEmail: COMPANY_INFO.supportEmail,
+  address: COMPANY_INFO.address,
+  // Tài khoản nhận tiền thật lấy từ NEXT_PUBLIC_PAYMENT_BANK_* (xem payment.ts); không đặt số mẫu ở đây.
+  bankAccount: { bankName: '', accountNumber: '', accountHolder: '', bin: '' },
+  commercialMarginPercent: 25, // 25% biên lợi nhuận thương mại
+  warrantyPolicy: 'Cam kết chuẩn xác kích thước ±0.1mm, bảo hành 1 đổi 1 trong 7 ngày',
+  vatEnabled: true,
+};
+
+const LEGACY_COMMERCIAL: Partial<Record<keyof ICommercialConfig, string>> = {
   brandName: '3D HUB VIETNAM',
   companyName: 'Công ty Cổ phần Công nghệ In 3D Hub',
   taxCode: '0318998822',
   hotline: '1900 6833 - 0988.333.444',
   supportEmail: 'contact@3dhub.vn',
   address: 'Khu Công Nghệ Cao, TP. Thủ Đức, TP. Hồ Chí Minh',
-  bankAccount: {
-    bankName: 'MBBank (Ngân hàng Quân Đội)',
-    accountNumber: '0901234567',
-    accountHolder: 'CONG TY CP CONG NGHE 3D HUB',
-    bin: '970422',
-  },
-  commercialMarginPercent: 25, // 25% biên lợi nhuận thương mại
-  warrantyPolicy: 'Cam kết chuẩn xác kích thước ±0.1mm, bảo hành 1 đổi 1 trong 7 ngày',
-  vatEnabled: true,
 };
+const LEGACY_BANK_ACCOUNT_NUMBER = '0901234567';
+
+/** Thay các giá trị mẫu "3D Hub" cũ còn lưu trong DB bằng mặc định mới; giữ nguyên giá trị Admin đã tự nhập. */
+export function upgradeLegacyCommercial(saved: Partial<ICommercialConfig>): ICommercialConfig {
+  const kept = Object.fromEntries(
+    Object.entries(saved).filter(([key, value]) => LEGACY_COMMERCIAL[key as keyof ICommercialConfig] !== value)
+  ) as Partial<ICommercialConfig>;
+  if (kept.bankAccount?.accountNumber === LEGACY_BANK_ACCOUNT_NUMBER) delete kept.bankAccount;
+  return { ...DEFAULT_COMMERCIAL_CONFIG, ...kept };
+}
 
 export const DEFAULT_MODULE_PERMISSIONS: IModuleRoleMatrix = {
   studio: {

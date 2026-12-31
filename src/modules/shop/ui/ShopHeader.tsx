@@ -1,5 +1,7 @@
 'use client';
 
+import { COMPANY_INFO } from '@/backend/domain/company';
+import { OFFICIAL_BANK_INFO, isBankInfoConfigured } from '@/backend/domain/payment';
 import React from 'react';
 import {
   Package,
@@ -70,15 +72,15 @@ export function ShopHeader({
           <div className="space-y-3 max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full border text-xs font-bold backdrop-blur-md transition-all bg-emerald-50 border-emerald-300 text-emerald-800 shadow-2xs">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-              <span>3D Hub Official Store • Vật Tư &amp; Dịch Vụ Thương Mại Chính Thức</span>
+              <span>LAYMOR Official Store • Vật Tư &amp; Dịch Vụ Thương Mại Chính Thức</span>
             </div>
 
             <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900">
-              Cửa Hàng 3D Hub Official.
+              Cửa Hàng LAYMOR Official.
             </h1>
 
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Cung cấp cuộn nhựa in FDM chính hãng, linh kiện Bambu Lab, dịch vụ in 3D gia công công nghiệp và xuất hóa đơn VAT điện tử bởi {commercial?.companyName || 'Công ty Cổ phần Công nghệ In 3D Hub'}.
+              Cung cấp cuộn nhựa in FDM chính hãng, linh kiện Bambu Lab, dịch vụ in 3D gia công công nghiệp và xuất hóa đơn VAT điện tử bởi {commercial?.companyName || COMPANY_INFO.companyName}.
             </p>
 
             <div className="flex flex-wrap items-center gap-5 pt-1 text-xs text-slate-700">
@@ -92,7 +94,7 @@ export function ShopHeader({
               </div>
               <div className="flex items-center gap-1.5 font-semibold text-slate-800">
                 <CheckCircle2 className="w-4 h-4 text-purple-600" />
-                <span>VietQR {commercial?.bankAccount?.bankName || 'MBBank'} &amp; Ví</span>
+                <span>{isBankInfoConfigured() ? `VietQR ${OFFICIAL_BANK_INFO.bankName} & Ví` : 'Ví LAYMOR & COD'}</span>
               </div>
             </div>
           </div>

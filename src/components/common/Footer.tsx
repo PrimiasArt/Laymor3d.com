@@ -1,5 +1,6 @@
 'use client';
 
+import { COMPANY_INFO } from '@/backend/domain/company';
 import React from 'react';
 import Link from 'next/link';
 import {
@@ -79,7 +80,7 @@ export function Footer() {
       {/* 2. NỘI DUNG CHÍNH 3 CỘT CỦA FOOTER (TRANG 8 PDF) */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-10">
-          {/* CỘT 1: CÔNG TY TNHH HALOCOM E-COMMERCE (5 cols) */}
+          {/* CỘT 1: THÔNG TIN CÔNG TY (5 cols) */}
           <div className="md:col-span-5 space-y-4">
             <Link href="/" className="inline-block">
               <LaymorLogo variant="wordmark" size="lg" />
@@ -87,8 +88,17 @@ export function Footer() {
 
             <div className="pt-1 space-y-3">
               <h3 className="text-sm font-extrabold uppercase tracking-wider text-[#0F2942]">
-                Công ty TNHH Halocom E-commerce
+                {COMPANY_INFO.companyName}
               </h3>
+
+              <div className="space-y-1.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                <div>
+                  <strong className="text-slate-900">Mã số thuế:</strong> {COMPANY_INFO.taxCode}
+                </div>
+                <div>
+                  <strong className="text-slate-900">Địa chỉ:</strong> {COMPANY_INFO.address}
+                </div>
+              </div>
 
               <div className="text-xs font-bold uppercase text-[#1D4ED8] tracking-wide">
                 Hồ Chí Minh:
@@ -108,10 +118,10 @@ export function Footer() {
                 <span>
                   <strong className="text-slate-900">Hotline:</strong>{' '}
                   <a
-                    href="tel:0775015612"
+                    href={`tel:${COMPANY_INFO.hotlineTel}`}
                     className="font-bold text-[#1D4ED8] hover:underline"
                   >
-                    0775015612
+                    {COMPANY_INFO.hotline}
                   </a>
                 </span>
               </div>
@@ -121,10 +131,10 @@ export function Footer() {
                 <span>
                   <strong className="text-slate-900">Email:</strong>{' '}
                   <a
-                    href="mailto:contact@laymor3d.com"
+                    href={`mailto:${COMPANY_INFO.supportEmail}`}
                     className="text-slate-700 hover:text-[#1D4ED8] hover:underline"
                   >
-                    contact@laymor3d.com
+                    {COMPANY_INFO.supportEmail}
                   </a>
                 </span>
               </div>
@@ -278,7 +288,7 @@ export function Footer() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div>
             © 2026 <strong className="text-slate-800">LAYMOR</strong> — Bản quyền thuộc Công ty TNHH
-            Halocom E-commerce.
+            Halocom Ecommerce.
           </div>
           <div className="flex items-center gap-5">
             <Link href="/overview" className="text-[#1D4ED8] font-bold hover:underline">

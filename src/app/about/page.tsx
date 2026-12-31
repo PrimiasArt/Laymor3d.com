@@ -1,5 +1,6 @@
 'use client';
 
+import { COMPANY_INFO } from '@/backend/domain/company';
 import React from 'react';
 import Link from 'next/link';
 import {
@@ -27,7 +28,7 @@ export default function AboutPage() {
       <section className="rounded-[32px] bg-white border border-slate-200/90 p-8 sm:p-12 shadow-xs grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
         <div className="lg:col-span-7 space-y-5">
           <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-sky-50 border border-sky-200 text-[#1D4ED8] text-xs font-extrabold uppercase tracking-wider">
-            <span>CÔNG TY TNHH HALOCOM E-COMMERCE</span>
+            <span>{COMPANY_INFO.companyName}</span>
           </div>
 
           <h1 className="text-3xl sm:text-4xl font-black text-slate-900 leading-tight">
@@ -36,7 +37,7 @@ export default function AboutPage() {
           </h1>
 
           <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-            <strong>LAYMOR</strong> (vận hành bởi <strong>Công ty TNHH Halocom E-commerce</strong>)
+            <strong>LAYMOR</strong> (vận hành bởi <strong>Công ty TNHH Halocom Ecommerce</strong>)
             là hệ sinh thái tích hợp trọn vẹn từ phân phối máy in 3D chính hãng (Bambu Lab,
             Flashforge, Snapmaker, Creality, Elegoo), cuộn nhựa in chất lượng cao, dịch vụ quà tặng
             &amp; sản xuất 3D doanh nghiệp, đến bộ công cụ <strong>AI Studio (2D → 3D &amp; Mô
@@ -157,10 +158,21 @@ export default function AboutPage() {
           </div>
 
           <h2 className="text-2xl sm:text-3xl font-black">
-            Công ty TNHH Halocom E-commerce — Showroom Trải Nghiệm Thực Tế
+            Công ty TNHH Halocom Ecommerce — Showroom Trải Nghiệm Thực Tế
           </h2>
 
           <div className="space-y-3 text-sm text-sky-100 leading-relaxed">
+            <p>
+              <strong className="text-white">Mã số thuế:</strong> {COMPANY_INFO.taxCode}
+              <br />
+              <strong className="text-white">Địa chỉ công ty:</strong> {COMPANY_INFO.address}
+              <br />
+              <strong className="text-white">Email:</strong>{' '}
+              <a href={`mailto:${COMPANY_INFO.supportEmail}`} className="text-white underline">
+                {COMPANY_INFO.supportEmail}
+              </a>
+            </p>
+
             <p className="flex items-start gap-3">
               <MapPin className="w-5 h-5 text-[#8CE0FF] shrink-0 mt-0.5" />
               <span>
@@ -174,8 +186,8 @@ export default function AboutPage() {
               <Phone className="w-5 h-5 text-[#8CE0FF] shrink-0" />
               <span>
                 <strong className="text-white">Hotline tư vấn &amp; kỹ thuật:</strong>{' '}
-                <a href="tel:0775015612" className="font-extrabold text-white underline">
-                  0775015612
+                <a href={`tel:${COMPANY_INFO.hotlineTel}`} className="font-extrabold text-white underline">
+                  {COMPANY_INFO.hotline}
                 </a>
               </span>
             </p>

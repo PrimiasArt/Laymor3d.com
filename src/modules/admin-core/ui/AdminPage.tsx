@@ -1,5 +1,7 @@
 'use client';
 
+import { COMPANY_INFO } from '@/backend/domain/company';
+import { OFFICIAL_BANK_INFO, OFFICIAL_MOMO_INFO } from '@/backend/domain/payment';
 import React, { useState, useEffect, Suspense } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -398,7 +400,7 @@ function AdminPageContent() {
             href="/"
             className="block w-full py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all text-center"
           >
-            Quay lại Trang Chủ 3D Hub
+            Quay lại Trang Chủ LAYMOR
           </Link>
         </div>
       </div>
@@ -927,7 +929,7 @@ function AdminPageContent() {
                                 : order.paymentMethod === 'momo'
                                 ? 'MoMo'
                                 : order.paymentMethod === 'wallet'
-                                ? 'Ví 3D Hub'
+                                ? 'Ví LAYMOR'
                                 : 'COD'}
                             </div>
                           </td>
@@ -1107,23 +1109,23 @@ function AdminPageContent() {
             <div className="vision-glass rounded-[28px] p-5 sm:p-6 space-y-3 border border-slate-200/80 bg-white/90 shadow-sm">
               <div className="flex items-center gap-2">
                 <QrCode className="w-5 h-5 text-cyan-600" />
-                <h4 className="text-xs font-black text-slate-900">Cổng VietQR Napas 24/7 (MB Bank)</h4>
+                <h4 className="text-xs font-black text-slate-900">Cổng VietQR Napas 24/7</h4>
               </div>
               <p className="text-xs text-slate-600">
-                Tích hợp API tạo mã QR động ngân hàng Quân Đội (MB Bank). Khách hàng chuyển khoản với cú pháp định danh được hệ thống xác nhận và nạp tiền tức thì.
+                Tạo mã QR động cho tài khoản nhận tiền cấu hình trên máy chủ. Khách hàng chuyển khoản với cú pháp định danh được hệ thống xác nhận và nạp tiền tức thì.
               </p>
               <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
                 <div className="flex justify-between">
                   <span className="text-slate-500">Số tài khoản:</span>
-                  <span className="font-mono font-bold text-slate-900">0901234567</span>
+                  <span className="font-mono font-bold text-slate-900">{OFFICIAL_BANK_INFO.accountNumber || 'Chưa cấu hình'}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">Chủ tài khoản:</span>
-                  <span className="font-bold text-slate-900">3D HUB VIETNAM</span>
+                  <span className="font-bold text-slate-900">{OFFICIAL_BANK_INFO.accountName || 'Chưa cấu hình'}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">Ngân hàng:</span>
-                  <span className="text-slate-800 font-semibold">MB Bank (Quân Đội)</span>
+                  <span className="text-slate-800 font-semibold">{OFFICIAL_BANK_INFO.bankName || 'Chưa cấu hình'}</span>
                 </div>
               </div>
             </div>
@@ -1139,15 +1141,15 @@ function AdminPageContent() {
               <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
                 <div className="flex justify-between">
                   <span className="text-slate-500">Số điện thoại MoMo:</span>
-                  <span className="font-mono font-bold text-slate-900">0901234567</span>
+                  <span className="font-mono font-bold text-slate-900">{OFFICIAL_MOMO_INFO.phoneNumber || 'Chưa cấu hình'}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">Tên ví đại diện:</span>
-                  <span className="font-bold text-slate-900">3D HUB TECH VIETNAM</span>
+                  <span className="font-bold text-slate-900">{OFFICIAL_MOMO_INFO.accountName || 'Chưa cấu hình'}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">Cú pháp:</span>
-                  <span className="text-rose-600 font-mono font-bold">3DHUB NAP [USER]</span>
+                  <span className="text-rose-600 font-mono font-bold">LAYMOR NAP [MÃ NẠP]</span>
                 </div>
               </div>
             </div>
@@ -1751,7 +1753,7 @@ function AdminPageContent() {
                     })
                   }
                   className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-cyan-500 shadow-sm"
-                  placeholder="Công ty Cổ phần Công nghệ In 3D Hub"
+                  placeholder={COMPANY_INFO.companyName}
                 />
               </div>
 
@@ -1767,7 +1769,7 @@ function AdminPageContent() {
                     })
                   }
                   className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-cyan-500 font-mono shadow-sm"
-                  placeholder="0318998822"
+                  placeholder={COMPANY_INFO.taxCode}
                 />
               </div>
 
@@ -1783,7 +1785,7 @@ function AdminPageContent() {
                     })
                   }
                   className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-cyan-500 shadow-sm"
-                  placeholder="1900 6833 - 0988.333.444"
+                  placeholder={COMPANY_INFO.hotline}
                 />
               </div>
 
@@ -1799,7 +1801,7 @@ function AdminPageContent() {
                     })
                   }
                   className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-cyan-500 shadow-sm"
-                  placeholder="contact@3dhub.vn"
+                  placeholder={COMPANY_INFO.supportEmail}
                 />
               </div>
 
@@ -1863,7 +1865,7 @@ function AdminPageContent() {
                     })
                   }
                   className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-cyan-500 uppercase font-mono shadow-sm"
-                  placeholder="CONG TY CP CONG NGHE 3D HUB"
+                  placeholder="CONG TY TNHH HALOCOM ECOMMERCE"
                 />
               </div>
 
