@@ -84,6 +84,7 @@ function AdminPageContent() {
     printers,
     stats,
     updateOrderStatus,
+    confirmOrderPayment,
     assignPrinter,
     updatePrinterProgress,
     refreshOrders,
@@ -932,6 +933,41 @@ function AdminPageContent() {
                                 ? 'Ví LAYMOR'
                                 : 'COD'}
                             </div>
+                            <div
+                              className={`text-[10px] font-bold ${
+                                order.paymentStatus === 'paid' ? 'text-emerald-700' : 'text-slate-600'
+                              }`}
+                            >
+                              {order.paymentStatus === 'paid'
+                                ? 'Đã thanh toán'
+                                : order.paymentStatus === 'refunded'
+                                ? 'Đã hoàn tiền'
+                                : 'Chờ thanh toán'}
+                            </div>
+                            {order.paymentIssues?.map((issue) => (
+                              <div key={issue.ref} className="text-[10px] font-bold text-rose-600" title={issue.ref}>
+                                {issue.type === 'underpaid'
+                                  ? 'Chuyển thiếu'
+                                  : issue.type === 'order_cancelled'
+                                  ? 'Tiền về sau khi hủy'
+                                  : 'Chuyển trùng'}
+                                : {issue.receivedVnd.toLocaleString('vi-VN')} đ
+                              </div>
+                            ))}
+                            {order.paymentStatus === 'pending' && order.fulfillmentStatus !== 'cancelled' && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const amount = order.totalAmountVnd.toLocaleString('vi-VN');
+                                  if (!window.confirm(`Xác nhận ĐÃ NHẬN ĐỦ ${amount} đ cho đơn #${order.id}?`)) return;
+                                  const error = await confirmOrderPayment(order.id);
+                                  if (error) window.alert(error);
+                                }}
+                                className="mt-1 px-2 py-0.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-bold"
+                              >
+                                Đã nhận tiền
+                              </button>
+                            )}
                           </td>
 
                           <td className="py-3 px-3">

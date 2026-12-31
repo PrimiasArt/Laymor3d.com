@@ -1,5 +1,6 @@
 'use client';
 
+import { OrderTransferPanel } from './OrderTransferPanel';
 import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -69,6 +70,7 @@ export default function ProfilePage() {
   const [phone, setPhone] = useState(currentUser?.phone || '');
   const [address, setAddress] = useState(currentUser?.address || '');
   const [isSaving, setIsSaving] = useState(false);
+  const [qrOrderId, setQrOrderId] = useState<string | null>(null);
 
   // 🟦 GIAI ĐOẠN 2: 3D ASSET VAULT CÁ NHÂN
   const [userAssets, setUserAssets] = useState<IUser3DAssetItem[]>([]);
@@ -706,10 +708,30 @@ export default function ProfilePage() {
                           {order.totalAmountVnd.toLocaleString('vi-VN')} đ
                         </div>
                         <span className="text-[10px] text-emerald-300 font-semibold uppercase">
-                          {order.paymentStatus === 'paid' ? 'Đã Thanh Toán' : order.paymentStatus === 'refunded' ? 'Đã Hoàn Tiền' : 'Thanh Toán COD'}
+                          {order.paymentStatus === 'paid' ? 'Đã Thanh Toán' : order.paymentStatus === 'refunded' ? 'Đã Hoàn Tiền' : order.paymentMethod === 'cod' ? 'Thanh Toán COD' : 'Chờ Thanh Toán'}
                         </span>
                       </div>
                     </div>
+
+                    {order.paymentStatus === 'pending' &&
+                      !isCancelled &&
+                      (order.paymentMethod === 'vietqr' || order.paymentMethod === 'momo') && (
+                        <div className="space-y-3">
+                          <button
+                            type="button"
+                            aria-expanded={qrOrderId === order.id}
+                            onClick={() => setQrOrderId(qrOrderId === order.id ? null : order.id)}
+                            className="text-xs font-bold text-cyan-300 hover:underline cursor-pointer"
+                          >
+                            {qrOrderId === order.id ? 'Ẩn mã QR' : 'Xem mã QR chuyển khoản'}
+                          </button>
+                          {qrOrderId === order.id && (
+                            <div className="max-w-sm">
+                              <OrderTransferPanel orderId={order.id} amountVnd={order.totalAmountVnd} method={order.paymentMethod} />
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                     {/* HÀNH ĐỘNG 2 CHIỀU: HỦY ĐƠN HOÀN TIỀN, BẢO HÀNH 1 ĐỔI 1, ĐÁNH GIÁ */}
                     <div className="pt-3 border-t border-white/10 flex items-center justify-end gap-2.5 flex-wrap">

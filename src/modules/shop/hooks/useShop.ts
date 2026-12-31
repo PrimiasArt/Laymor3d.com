@@ -197,11 +197,11 @@ export function useShop() {
         throw new Error(data.error || 'Đặt hàng thất bại');
       }
 
+      // Giữ giỏ hàng mở để hiện màn hình kết quả / mã QR chuyển khoản.
       clearCart();
-      setIsCartOpen(false);
       setIsCheckoutModalOpen(false);
       showToast(`🎉 Đặt hàng thành công! Mã đơn: #${data.orderId}`);
-      return { success: true, orderId: data.orderId, newBalanceVnd: data.newBalanceVnd };
+      return { success: true, orderId: data.orderId, totalAmountVnd: Number(data.totalAmountVnd), newBalanceVnd: data.newBalanceVnd };
     } catch (err: any) {
       showToast(`❌ ${err.message}`);
       return { success: false, error: err.message };

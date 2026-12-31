@@ -44,6 +44,26 @@ export function useOrders(options?: { myOrdersOnly?: boolean }) {
     fetchOrders();
   }, [fetchOrders]);
 
+  /** Admin xác nhận đã nhận tiền (đã đối chiếu sao kê). Trả về thông báo lỗi nếu thất bại. */
+  const confirmOrderPayment = useCallback(
+    async (orderId: string): Promise<string | null> => {
+      try {
+        const res = await fetch('/api/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'confirm_payment', orderId }),
+        });
+        const data = await res.json();
+        if (!res.ok) return data.error || 'Không xác nhận được thanh toán';
+        await fetchOrders();
+        return null;
+      } catch {
+        return 'Lỗi mạng, vui lòng thử lại';
+      }
+    },
+    [fetchOrders]
+  );
+
   const updateOrderStatus = useCallback(
     async (orderId: string, status: OrderFulfillmentStatus, printerName?: string) => {
       try {
@@ -136,6 +156,7 @@ export function useOrders(options?: { myOrdersOnly?: boolean }) {
     toastMessage,
     refreshOrders: fetchOrders,
     updateOrderStatus,
+    confirmOrderPayment,
     assignPrinter,
     updatePrinterProgress,
   };

@@ -91,3 +91,14 @@ export function generateMoMoQRUrl(amount: number, transferContent: string): stri
   const momoPayload = `2|99|${OFFICIAL_MOMO_INFO.phoneNumber}|${OFFICIAL_MOMO_INFO.accountName}|${amount}|0|0|${transferContent}|transfer_p2p`;
   return `https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=${encodeURIComponent(momoPayload)}`;
 }
+
+/** Nội dung chuyển khoản của đơn hàng: chính là mã đơn do server cấp, bỏ dấu gạch (VD: DH3D12345678). */
+export function orderTransferContent(orderId: string): string {
+  return orderId.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+/** Tìm mã đơn trong nội dung sao kê (ngân hàng có thể thêm tiền tố, bỏ dấu cách hoặc dấu gạch). */
+export function extractOrderIds(bankContent: string): string[] {
+  const key = (bankContent || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return [...new Set([...key.matchAll(/DH3D(\d{8})/g)].map((m) => `DH3D-${m[1]}`))];
+}

@@ -26,6 +26,13 @@ export interface IOrderItem extends ICartItem {
   aiTier?: 'tripo_fast' | 'trellis_pro' | 'meshy_ultra' | 'none';
 }
 
+export interface IOrderPaymentIssue {
+  type: 'underpaid' | 'order_cancelled' | 'already_paid';
+  receivedVnd: number;
+  ref: string;
+  at: string;
+}
+
 export interface IOrder {
   id: string;
   userId: string;
@@ -38,6 +45,11 @@ export interface IOrder {
   totalAmountVnd: number;
   paymentMethod: OrderPaymentMethod;
   paymentStatus: OrderPaymentStatus;
+  paidAt?: string;
+  paymentRef?: string;
+  paidAmountVnd?: number;
+  /** Các khoản chuyển đến không tự khớp được (thiếu tiền, đơn đã hủy, trả trùng) — Admin cần xử lý tay. */
+  paymentIssues?: IOrderPaymentIssue[];
   fulfillmentStatus: OrderFulfillmentStatus;
   assignedPrinter?: string;
   trackingCode?: string;

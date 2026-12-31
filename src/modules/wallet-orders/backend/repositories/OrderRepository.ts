@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import {
   IOrder,
   IOrderItem,
+  IOrderPaymentIssue,
   IPrinterDevice,
   OrderFulfillmentStatus,
   OrderPaymentMethod,
@@ -193,6 +194,78 @@ class OrderRepository {
     throw new Error('Không tạo được mã đơn hàng, vui lòng thử lại.');
   }
 
+  /**
+   * Ghi nhận thanh toán (webhook ngân hàng hoặc Admin xác nhận tay) trong 1 câu lệnh nguyên tử:
+   * đơn pending -> paid, lưu mã tham chiếu UNIQUE (chống xử lý trùng), ghi ký quỹ Seller.
+   */
+  async markOrderPaid(
+    id: string,
+    receivedVnd: number,
+    externalRef: string
+  ): Promise<{ status: 'paid' | 'already_paid' | 'underpaid' | 'order_cancelled' | 'duplicate_ref' | 'not_found'; order?: IOrder }> {
+    const received = Math.floor(Number(receivedVnd));
+    if (!Number.isFinite(received) || received < 0 || !externalRef) throw new Error('Thông tin thanh toán không hợp lệ');
+    const db = await getDb();
+    let rows: OrderRow[];
+    try {
+      rows = await db.query<OrderRow>(
+        `WITH upd AS (
+           UPDATE lm_orders SET payment_status = 'paid',
+             data = data || jsonb_build_object('paymentStatus', 'paid', 'paidAt', $5::text,
+               'paymentRef', $3::text, 'paidAmountVnd', $2::bigint),
+             updated_at = now()
+           WHERE id = $1 AND payment_status = 'pending' AND fulfillment_status <> 'cancelled' AND total_amount_vnd <= $2::bigint
+           RETURNING *
+         ), pay_tx AS (
+           INSERT INTO lm_wallet_tx (id, user_id, amount_vnd, method, type, status, description, external_ref)
+           SELECT $4::text, upd.user_id, upd.total_amount_vnd, upd.payment_method, 'order_payment', 'completed',
+             'Thanh toán trực tiếp đơn hàng #' || upd.id, $3::text
+           FROM upd
+           RETURNING id
+         ), payout AS (
+           SELECT upd.id AS order_id, p.key AS seller_id, round(p.value::numeric)::bigint AS amount
+           FROM upd, jsonb_each_text(COALESCE(upd.data->'sellerPayouts', '{}'::jsonb)) p
+         ), credit AS (
+           UPDATE lm_users u SET seller_pending_balance_vnd = u.seller_pending_balance_vnd + payout.amount, updated_at = now()
+           FROM payout WHERE u.id = payout.seller_id AND payout.amount > 0
+           RETURNING u.id, payout.amount, payout.order_id
+         ), credit_tx AS (
+           INSERT INTO lm_wallet_tx (id, user_id, amount_vnd, method, type, status, description)
+           SELECT $4::text || '-' || credit.id, credit.id, credit.amount, 'wallet', 'order_payment', 'completed',
+             'Ký quỹ doanh thu đơn hàng #' || credit.order_id || ' (sau 8% phí sàn)'
+           FROM credit
+           RETURNING id
+         )
+         SELECT * FROM upd`,
+        [id, received, externalRef, newId('tx'), new Date().toISOString()]
+      );
+    } catch (err) {
+      if (pgErrorCode(err) === PG_UNIQUE_VIOLATION) return { status: 'duplicate_ref' };
+      throw err;
+    }
+    if (rows[0]) return { status: 'paid', order: rowToOrder(rows[0]) };
+
+    const order = await this.getOrderById(id);
+    if (!order) return { status: 'not_found' };
+    if (order.paymentRef === externalRef) return { status: 'duplicate_ref', order };
+    if (order.fulfillmentStatus === 'cancelled') return { status: 'order_cancelled', order };
+    if (order.paymentStatus !== 'pending') return { status: 'already_paid', order };
+    return { status: 'underpaid', order };
+  }
+
+  /** Lưu khoản tiền không tự khớp được vào đơn để Admin thấy và xử lý; cùng mã tham chiếu chỉ lưu 1 lần. */
+  async recordPaymentIssue(id: string, issue: Omit<IOrderPaymentIssue, 'at'>): Promise<void> {
+    const db = await getDb();
+    await db.query(
+      `UPDATE lm_orders SET
+         data = data || jsonb_build_object('paymentIssues', COALESCE(data->'paymentIssues', '[]'::jsonb) || jsonb_build_array($2::jsonb)),
+         updated_at = now()
+       WHERE id = $1
+         AND NOT (COALESCE(data->'paymentIssues', '[]'::jsonb) @> jsonb_build_array(jsonb_build_object('ref', $3::text)))`,
+      [id, JSON.stringify({ ...issue, at: new Date().toISOString() }), issue.ref]
+    );
+  }
+
   async getPrinters(): Promise<IPrinterDevice[]> {
     const db = await getDb();
     const rows = await db.query<{ data: IPrinterDevice }>(`SELECT data FROM lm_printers ORDER BY id`);
@@ -324,9 +397,7 @@ class OrderRepository {
     const notes = reason ? `${existing.notes ? `${existing.notes} | ` : ''}Lý do hủy: ${String(reason).slice(0, 500)}` : existing.notes;
     const db = await getDb();
     const rows = await db.query<{ id: string; old_payment_status: string; total_amount_vnd: string; user_id: string; data: OrderRow['data'] }>(
-      `WITH prev AS (
-         SELECT id, payment_status AS old_payment_status FROM lm_orders WHERE id = $1
-       ), upd AS (
+      `WITH upd AS (
          UPDATE lm_orders o SET
            fulfillment_status = 'cancelled',
            payment_status = CASE WHEN o.payment_status = 'paid' THEN 'refunded' ELSE o.payment_status END,
@@ -335,9 +406,10 @@ class OrderRepository {
              'paymentStatus', CASE WHEN o.payment_status = 'paid' THEN 'refunded' ELSE o.payment_status END,
              'notes', $3::text),
            updated_at = now()
-         FROM prev
-         WHERE o.id = prev.id AND o.fulfillment_status NOT IN ('cancelled', 'delivering', 'completed')
-         RETURNING o.id, prev.old_payment_status, o.total_amount_vnd, o.user_id, o.data
+         WHERE o.id = $1 AND o.fulfillment_status NOT IN ('cancelled', 'delivering', 'completed')
+         RETURNING o.id,
+           -- Suy ra từ giá trị vừa ghi (không đọc trước) để không mất tiền khi webhook báo tiền về đúng lúc khách hủy.
+           CASE WHEN o.payment_status = 'refunded' THEN 'paid' ELSE o.payment_status END AS old_payment_status, o.total_amount_vnd, o.user_id, o.data
        ), refund AS (
          UPDATE lm_users u SET wallet_balance_vnd = u.wallet_balance_vnd + upd.total_amount_vnd, updated_at = now()
          FROM upd WHERE u.id = upd.user_id AND upd.old_payment_status = 'paid' AND upd.total_amount_vnd > 0

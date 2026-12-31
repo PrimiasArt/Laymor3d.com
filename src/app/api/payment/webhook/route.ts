@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { userRepository } from '@/backend/repositories/UserRepository';
+import { orderRepository } from '@/backend/repositories/OrderRepository';
+import { extractOrderIds } from '@/backend/domain/payment';
 import { executeNeonQuery, isNeonConfigured } from '@/backend/services/neon/neonClient';
 
 interface NormalizedBankEvent {
@@ -148,6 +150,30 @@ function extractBankEvents(body: any): NormalizedBankEvent[] {
   return events;
 }
 
+/** Khớp khoản tiền với đơn hàng theo mã đơn trong nội dung chuyển khoản. Trả về null nếu không có đơn nào. */
+async function settleOrderPayment(ev: NormalizedBankEvent, externalRef: string): Promise<Record<string, unknown> | null> {
+  for (const orderId of extractOrderIds(ev.transferContent)) {
+    const ref = externalRef || `${ev.gateway}:order:${orderId}`;
+    const result = await orderRepository.markOrderPaid(orderId, ev.amountVnd, ref);
+    if (result.status === 'not_found') continue;
+    if (result.status === 'duplicate_ref') {
+      return { orderId, referenceCode: ev.referenceCode, status: 'ignored_duplicate' };
+    }
+    if (result.status !== 'paid') {
+      console.warn(`[Webhook] Đơn ${orderId} nhận ${ev.amountVnd} đ nhưng không tự khớp: ${result.status} (${ref})`);
+      await orderRepository.recordPaymentIssue(orderId, { type: result.status, receivedVnd: ev.amountVnd, ref });
+    }
+    return {
+      orderId,
+      referenceCode: ref,
+      expectedVnd: result.order?.totalAmountVnd,
+      receivedVnd: ev.amountVnd,
+      status: result.status === 'paid' ? 'order_paid' : result.status,
+    };
+  }
+  return null;
+}
+
 export async function GET() {
   return NextResponse.json({ success: true, endpoint: '/api/payment/webhook' });
 }
@@ -179,6 +205,12 @@ export async function POST(req: NextRequest) {
       const externalRef = ev.referenceCode ? `${ev.gateway}:${ev.referenceCode}` : '';
       if (externalRef && (await userRepository.hasProcessedExternalReference(externalRef))) {
         processedResults.push({ referenceCode: ev.referenceCode, status: 'ignored_duplicate' });
+        continue;
+      }
+
+      const orderResult = await settleOrderPayment(ev, externalRef);
+      if (orderResult) {
+        processedResults.push(orderResult);
         continue;
       }
 
@@ -239,7 +271,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      matchedCount: processedResults.filter((r) => r.status === 'credited').length,
+      matchedCount: processedResults.filter((r) => r.status === 'credited' || r.status === 'order_paid').length,
       results: processedResults,
     });
   } catch (err) {

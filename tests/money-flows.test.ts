@@ -14,6 +14,9 @@ import { withdrawalRepository } from '@/modules/wallet-orders/backend/repositori
 import { userWalletService } from '@/modules/wallet-orders/backend/services/UserWalletService';
 import { priceCart } from '@/modules/shop/backend/cartPricing';
 import { LAYMOR_FILAMENTS_CATALOG } from '@/backend/domain/laymor-catalog';
+import { NextRequest } from 'next/server';
+import { POST as webhookPost } from '@/app/api/payment/webhook/route';
+import { extractOrderIds, orderTransferContent } from '@/backend/domain/payment';
 import { consumeRateLimit } from '@/backend/services/security/rateLimit';
 import { createSignedSsoToken, verifySignedSsoToken } from '@/backend/services/auth/sessionGuard';
 
@@ -205,4 +208,91 @@ test('không tạo trùng username (không phân biệt hoa thường)', async (
   await makeUser('Unique_Name');
   const dup = await userRepository.createUser('x', '', 'user', undefined, { username: 'unique_name', password: 'password-123' });
   assert.ok(dup.error);
+});
+
+async function placeTransferOrder(userId: string, total: number, sellerPayouts?: Record<string, number>) {
+  const { order } = await orderRepository.placeOrder({
+    userId, customerName: 'A', customerPhone: '1', customerAddress: 'x',
+    items: [], totalAmountVnd: total, paymentMethod: 'vietqr', sellerPayouts,
+  });
+  return order;
+}
+
+async function sendSepay(content: string, amount: number, referenceCode: string, key = 'test-sepay-key') {
+  process.env.SEPAY_API_KEY = 'test-sepay-key';
+  const res = await webhookPost(
+    new NextRequest('http://localhost/api/payment/webhook', {
+      method: 'POST',
+      headers: { authorization: `Apikey ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ transferType: 'in', transferAmount: amount, content, referenceCode }),
+    })
+  );
+  const body = await res.json();
+  return { http: res.status, status: body.results?.[0]?.status };
+}
+
+test('mã chuyển khoản của đơn: cố định, nhận diện được khi ngân hàng đổi định dạng', () => {
+  assert.equal(orderTransferContent('DH3D-12345678'), 'DH3D12345678');
+  for (const c of ['DH3D12345678', 'MBVCB.99.dh3d 12345678.CT tu 0011', 'DH3D-12345678 0099', 'QR DH3D12345678-010126']) {
+    assert.deepEqual(extractOrderIds(c), ['DH3D-12345678']);
+  }
+  assert.deepEqual(extractOrderIds('LAYMOR NAP ABCDEFGH23'), []);
+});
+
+test('webhook: chuyển đúng mã + đủ tiền => đơn đã thanh toán đúng 1 lần, ký quỹ seller 1 lần', async () => {
+  const seller = await makeUser('seller_ck', 0);
+  const u = await makeUser('buyer_ck', 1000);
+  const order = await placeTransferOrder(u.id, 500000, { [seller.id]: 460000 });
+  assert.equal((await sendSepay(`IBFT ${orderTransferContent(order.id)} GD`, 500000, 'CK1', 'sai-khoa')).http, 401);
+  assert.equal((await orderRepository.getOrderById(order.id))?.paymentStatus, 'pending');
+
+  const content = `IBFT ${orderTransferContent(order.id)} GD`;
+  const results = await Promise.all([1, 2, 3].map(() => sendSepay(content, 500000, 'CK1')));
+  assert.equal(results.filter((r) => r.status === 'order_paid').length, 1);
+  const paid = await orderRepository.getOrderById(order.id);
+  assert.equal(paid?.paymentStatus, 'paid');
+  assert.equal(paid?.paymentRef, 'sepay:CK1');
+  assert.equal(paid?.paymentIssues, undefined);
+  assert.equal((await userRepository.getUserById(seller.id))?.sellerPendingBalanceVnd, 460000);
+  assert.equal(await userRepository.getBalance(u.id), 1000);
+
+  // Khách lỡ chuyển lần 2: không đổi đơn, ghi lại để Admin xử lý (gửi lặp webhook chỉ ghi 1 lần).
+  assert.equal((await sendSepay(content, 500000, 'CK2')).status, 'already_paid');
+  await sendSepay(content, 500000, 'CK2');
+  assert.equal((await orderRepository.getOrderById(order.id))?.paymentIssues?.length, 1);
+
+  // Hủy đơn đã chuyển khoản => hoàn vào ví, thu hồi ký quỹ.
+  assert.equal((await orderRepository.cancelOrder(order.id)).refundedAmount, 500000);
+  assert.equal(await userRepository.getBalance(u.id), 501000);
+  assert.equal((await userRepository.getUserById(seller.id))?.sellerPendingBalanceVnd, 0);
+});
+
+test('webhook: chuyển thiếu hoặc đơn đã hủy => không xác nhận, lưu lại để xử lý tay', async () => {
+  const u = await makeUser('buyer_thieu', 0);
+  const order = await placeTransferOrder(u.id, 200000);
+  assert.equal((await sendSepay(orderTransferContent(order.id), 199999, 'T1')).status, 'underpaid');
+  let current = await orderRepository.getOrderById(order.id);
+  assert.equal(current?.paymentStatus, 'pending');
+  assert.equal(current?.paymentIssues?.[0].receivedVnd, 199999);
+
+  await orderRepository.cancelOrder(order.id);
+  assert.equal((await sendSepay(orderTransferContent(order.id), 200000, 'T2')).status, 'order_cancelled');
+  current = await orderRepository.getOrderById(order.id);
+  assert.equal(current?.paymentStatus, 'pending');
+  assert.equal(current?.paymentIssues?.length, 2);
+  assert.equal((await sendSepay('DH3D00000000', 1000, 'T3')).status, 'unmatched_content');
+});
+
+test('cùng một giao dịch ngân hàng không thanh toán được 2 đơn; nạp ví qua webhook vẫn chạy', async () => {
+  const u = await makeUser('buyer_ref', 0);
+  const [a, b] = [await placeTransferOrder(u.id, 1000), await placeTransferOrder(u.id, 1000)];
+  assert.equal((await orderRepository.markOrderPaid(a.id, 1000, 'sepay:SAME')).status, 'paid');
+  assert.equal((await orderRepository.markOrderPaid(b.id, 1000, 'sepay:SAME')).status, 'duplicate_ref');
+  assert.equal((await orderRepository.getOrderById(b.id))?.paymentStatus, 'pending');
+
+  await userRepository.createPendingDeposit({
+    userId: u.id, amountVnd: 70000, method: 'vietqr', description: 'Nạp', transferContent: 'LAYMOR NAP QWERTYUP45',
+  });
+  assert.equal((await sendSepay('LAYMOR NAP QWERTYUP45', 70000, 'NAP1')).status, 'credited');
+  assert.equal(await userRepository.getBalance(u.id), 70000);
 });

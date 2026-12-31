@@ -3,7 +3,7 @@ import { orderRepository } from '@/backend/repositories/OrderRepository';
 import { shopService } from '@/backend/services/shop/ShopService';
 import { userWalletService } from '@/backend/services/wallet/UserWalletService';
 import { OrderFulfillmentStatus } from '@/backend/domain/order';
-import { resolveRequestActiveUser, isInternalStaff } from '@/backend/services/auth/sessionGuard';
+import { resolveRequestActiveUser, isInternalStaff, isStrictAdmin } from '@/backend/services/auth/sessionGuard';
 import { apiErrorResponse, unauthorizedResponse } from '@/backend/services/http/apiError';
 
 export async function GET(req: NextRequest) {
@@ -129,6 +129,23 @@ export async function POST(req: NextRequest) {
         stats: await orderRepository.getWorkshopStats(),
         printers: await orderRepository.getPrinters(),
       });
+    }
+
+    if (action === 'confirm_payment') {
+      if (!isStrictAdmin(activeUser)) {
+        return NextResponse.json({ error: 'Chỉ Admin được xác nhận thanh toán thủ công.' }, { status: 403 });
+      }
+      const target = orderId ? await orderRepository.getOrderById(String(orderId)) : undefined;
+      if (!target) return NextResponse.json({ error: 'Không tìm thấy đơn hàng' }, { status: 404 });
+      const paid = await orderRepository.markOrderPaid(
+        target.id,
+        target.totalAmountVnd,
+        `ADMIN-MANUAL-${activeUser.id}-${target.id}`
+      );
+      if (paid.status !== 'paid') {
+        return NextResponse.json({ error: 'Đơn đã thanh toán hoặc đã hủy, không thể xác nhận.' }, { status: 400 });
+      }
+      return NextResponse.json({ success: true, order: paid.order, message: `Đã xác nhận thanh toán đơn #${target.id}` });
     }
 
     if (action === 'assign_printer') {

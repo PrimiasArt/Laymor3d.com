@@ -1,3 +1,4 @@
+import { isBankInfoConfigured, isMomoConfigured } from '@/backend/domain/payment';
 import { NextRequest, NextResponse } from 'next/server';
 import { shopService } from '@/backend/services/shop/ShopService';
 import { orderRepository } from '@/backend/repositories/OrderRepository';
@@ -139,6 +140,16 @@ export async function POST(req: NextRequest) {
           : body.paymentMethod === 'momo'
             ? 'momo'
             : 'vietqr';
+
+      if (
+        (paymentMethod === 'vietqr' && !isBankInfoConfigured()) ||
+        (paymentMethod === 'momo' && !isMomoConfigured())
+      ) {
+        return NextResponse.json(
+          { error: 'Hình thức thanh toán này hiện chưa khả dụng. Vui lòng chọn hình thức khác.' },
+          { status: 400 }
+        );
+      }
 
       const priced = priceCart(body.items);
       if ('error' in priced) {

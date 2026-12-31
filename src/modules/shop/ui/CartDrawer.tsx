@@ -1,5 +1,6 @@
 'use client';
 
+import { OrderTransferPanel } from '@/modules/wallet-orders/ui/OrderTransferPanel';
 import { COMPANY_INFO } from '@/backend/domain/company';
 import React, { useState } from 'react';
 import Image from 'next/image';
@@ -17,18 +18,13 @@ import {
   CheckCircle2,
   AlertCircle,
   ArrowRight,
-  Copy,
-  Check,
   PackageCheck,
 } from '@/components/icons/MinimalIcons';
 import { ICartItem } from '@/backend/domain/shop';
 import { useUserWallet } from '@/hooks/useUserWallet';
 import { useSystemEnvironment } from '@/hooks/useSystemEnvironment';
 import {
-  generateVietQRUrl,
-  generateMoMoQRUrl,
   OFFICIAL_BANK_INFO,
-  OFFICIAL_MOMO_INFO,
   isBankInfoConfigured,
   isMomoConfigured,
 } from '@/backend/domain/payment';
@@ -44,7 +40,7 @@ interface CartDrawerProps {
   onCheckout: (
     paymentMethod: 'wallet' | 'vietqr' | 'momo' | 'cod' | 'bank_transfer',
     customerInfo: { name: string; phone: string; address: string; notes?: string }
-  ) => Promise<{ success: boolean; orderId?: string; error?: string }>;
+  ) => Promise<{ success: boolean; orderId?: string; totalAmountVnd?: number; error?: string }>;
   isProcessing: boolean;
 }
 
@@ -73,23 +69,11 @@ export function CartDrawer({
   // Success State
   const [completedOrder, setCompletedOrder] = useState<{ orderId: string; totalVnd: number } | null>(null);
 
-  // Copy state for QR codes
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
-
   if (!isOpen) return null;
 
   const isWalletInsufficient = paymentMethod === 'wallet' && balanceVnd < totalVnd;
 
-  const orderTransferCode = `DH${Math.floor(100000 + Math.random() * 900000)}`;
-
-  const vietQrUrl = generateVietQRUrl(totalVnd, orderTransferCode);
-  const momoQrUrl = generateMoMoQRUrl(totalVnd, orderTransferCode);
-
-  const copyToClipboard = (text: string, key: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedKey(key);
-    setTimeout(() => setCopiedKey(null), 2000);
-  };
+  const awaitingTransfer = paymentMethod === 'vietqr' || paymentMethod === 'momo';
 
   const handleSubmitCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -120,7 +104,7 @@ export function CartDrawer({
     if (res.success && res.orderId) {
       setCompletedOrder({
         orderId: res.orderId,
-        totalVnd,
+        totalVnd: res.totalAmountVnd ?? totalVnd,
       });
       onClearCart();
     } else {
@@ -166,20 +150,32 @@ export function CartDrawer({
 
           {/* If Order Completed */}
           {completedOrder ? (
-            <div className="flex-1 p-6 flex flex-col items-center justify-center text-center space-y-4">
+            <div className="flex-1 overflow-y-auto p-6 flex flex-col items-center text-center space-y-4">
               <div className="w-20 h-20 rounded-full bg-emerald-50 border border-emerald-300 flex items-center justify-center text-emerald-600 shadow-lg shadow-emerald-500/10">
                 <PackageCheck className="w-10 h-10" />
               </div>
 
               <div>
-                <h3 className="text-lg font-bold text-slate-900">Đặt Hàng Thành Công!</h3>
+                <h3 className="text-lg font-bold text-slate-900">{awaitingTransfer ? 'Đã Tạo Đơn — Chờ Thanh Toán' : 'Đặt Hàng Thành Công!'}</h3>
                 <p className="text-xs text-emerald-700 font-bold mt-1">
                   Mã đơn hàng: #{completedOrder.orderId}
                 </p>
                 <p className="text-xs text-slate-600 mt-2 max-w-xs leading-relaxed">
-                  Đơn hàng thương mại đã được tiếp nhận bởi {commercial?.companyName || COMPANY_INFO.companyName}. Hệ thống tự động xuất phiếu bảo hành 1 đổi 1 và giao hàng trong 24h.
+                  Đơn hàng thương mại đã được tiếp nhận bởi {commercial?.companyName || COMPANY_INFO.companyName}.{' '}
+                  {awaitingTransfer
+                    ? 'Vui lòng chuyển khoản đúng số tiền và nội dung bên dưới. Có thể xem lại mã QR trong Hồ sơ > Đơn hàng.'
+                    : 'Hệ thống tự động xuất phiếu bảo hành 1 đổi 1 và giao hàng trong 24h.'}
                 </p>
               </div>
+
+              {awaitingTransfer && (
+                <OrderTransferPanel
+                  key={completedOrder.orderId}
+                  orderId={completedOrder.orderId}
+                  amountVnd={completedOrder.totalVnd}
+                  method={paymentMethod}
+                />
+              )}
 
               <div className="w-full p-4 rounded-2xl bg-slate-50 border border-slate-200 text-left space-y-2 text-xs">
                 <div className="flex justify-between">
@@ -204,10 +200,10 @@ export function CartDrawer({
 
               <div className="w-full space-y-2 pt-2">
                 <a
-                  href="/admin"
+                  href="/profile"
                   className="w-full block py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 font-bold text-xs transition-colors shadow-2xs text-center cursor-pointer"
                 >
-                  Xem Điều Phối Xưởng In (Admin)
+                  Xem đơn hàng của tôi
                 </a>
                 <button
                   onClick={handleCloseAndReset}
@@ -362,7 +358,7 @@ export function CartDrawer({
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
                             <QrCode className="w-4 h-4 text-cyan-600" />
-                            <span className="text-xs font-bold">VietQR Napas 24/7 (MB Bank)</span>
+                            <span className="text-xs font-bold">VietQR Napas 24/7 ({OFFICIAL_BANK_INFO.bankName || OFFICIAL_BANK_INFO.bankId})</span>
                           </div>
                           <span className="text-[10px] font-bold bg-cyan-100 text-cyan-800 px-2 py-0.5 rounded-full border border-cyan-300">
                             Tự động 30s
@@ -416,49 +412,10 @@ export function CartDrawer({
                       </div>
                     </div>
 
-                    {/* QR Preview Box for VietQR / MoMo */}
-                    {(paymentMethod === 'vietqr' || paymentMethod === 'momo') && (
-                      <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-center space-y-3 shadow-2xs">
-                        <p className="text-xs font-bold text-slate-900">
-                          Mã QR Thanh Toán Đơn Hàng ({totalVnd.toLocaleString('vi-VN')} đ)
-                        </p>
-
-                        <div className="relative w-44 h-44 mx-auto bg-white p-2 rounded-2xl shadow-sm border border-slate-200">
-                          <Image
-                            src={paymentMethod === 'vietqr' ? vietQrUrl : momoQrUrl}
-                            alt="Payment QR"
-                            fill
-                            className="object-contain p-1"
-                            unoptimized
-                          />
-                        </div>
-
-                        <div className="text-[11px] text-left space-y-1 bg-white p-3 rounded-xl border border-slate-200">
-                          <div className="flex justify-between items-center">
-                            <span className="text-slate-500">Tài khoản nhận:</span>
-                            <span className="font-bold text-slate-800">
-                              {paymentMethod === 'vietqr'
-                                ? `${OFFICIAL_BANK_INFO.accountNumber} (${OFFICIAL_BANK_INFO.bankId})`
-                                : `${OFFICIAL_MOMO_INFO.phoneNumber} (MoMo)`}
-                            </span>
-                          </div>
-                          <div className="flex justify-between items-center">
-                            <span className="text-slate-500">Nội dung CK:</span>
-                            <button
-                              type="button"
-                              onClick={() => copyToClipboard(orderTransferCode, 'content')}
-                              className="font-mono font-bold text-cyan-700 hover:underline flex items-center gap-1 cursor-pointer"
-                            >
-                              <span>{orderTransferCode}</span>
-                              {copiedKey === 'content' ? (
-                                <Check className="w-3 h-3 text-emerald-600" />
-                              ) : (
-                                <Copy className="w-3 h-3 text-slate-400" />
-                              )}
-                            </button>
-                          </div>
-                        </div>
-                      </div>
+                    {awaitingTransfer && (
+                      <p className="p-3 rounded-2xl bg-cyan-50 border border-cyan-200 text-[11px] text-slate-700">
+                        Mã QR và nội dung chuyển khoản sẽ hiện sau khi bạn bấm đặt hàng.
+                      </p>
                     )}
 
                     {/* Customer Delivery Information */}
@@ -545,7 +502,7 @@ export function CartDrawer({
                   {isProcessing
                     ? 'Đang Xử Lý Đơn Hàng...'
                     : paymentMethod === 'vietqr' || paymentMethod === 'momo'
-                    ? 'Xác Nhận & Hoàn Tất Đặt Hàng'
+                    ? 'Đặt Hàng & Nhận Mã QR'
                     : 'Tiến Hành Đặt Hàng Ngay'}
                 </span>
                 <ArrowRight className="w-4 h-4" />
